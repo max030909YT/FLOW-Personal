@@ -305,7 +305,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
         }
     }
 }
-@Composable fun PlansView(d: FlowData,addBudget: ()->Unit,addRecurring: ()->Unit,editBudget: (Budget)->Unit,toggle: (Recurring)->Unit) {
+@Composable internal fun PlansView(d: FlowData,accept:(Subscription)->Unit,addBudget: ()->Unit,addRecurring: ()->Unit,editBudget: (Budget)->Unit,toggle: (Recurring)->Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         val plan = MonthlyPlan(d)
         DailyCard(d,plan)
@@ -328,6 +328,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
                     else "Осталось · "+display(d,state.cap-state.spent))
             }
         }
+        SubscriptionPanel(d,accept)
         ExpenseCalendar(d,null,plan.today)
         Heading("Регулярные платежи")
         Button(onClick=addRecurring) { Text("Добавить платёж") }
@@ -342,19 +343,27 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
         Text("Пауза меняет только план в FLOW.",color=muted,fontSize=12.sp)
     }
 }
-@Composable fun GoalsView(d: FlowData,add: ()->Unit,contribute: (Goal)->Unit) {
+@Composable fun GoalsView(d: FlowData,add: ()->Unit,configure:(Goal)->Unit,contribute: (Goal)->Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Label("Всего накоплено")
         Text(display(d,d.goals.sumOf { it.saved }),fontSize=34.sp,lineHeight=40.sp,fontWeight=FontWeight.SemiBold,letterSpacing=(-1).sp)
         Text("Взносы учитываются внутри FLOW и не переводят деньги.",color=muted)
         Button(onClick=add) { Text("Новая цель") }
-        d.goals.forEach { g ->
+        d.goals.sortedByDescending { it.priority }.forEach { g ->
             CardBox {
                 Heading(g.name)
                 Text(display(d,g.saved)+" / "+display(d,g.target))
                 if(!d.hideAmounts) LinearProgressIndicator(progress={ (g.saved.toFloat()/g.target).coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth())
                 if(g.due>0) Text("До "+dateText(g.due),color=muted)
-                TextButton(onClick={contribute(g)}) { Text("Учесть взнос") }
+                Text("Приоритет · "+listOf("Низкий","Средний","Высокий")[g.priority-1])
+                Text("Автовзнос · "+g.percent+"% новых поступлений")
+                if(!d.hideAmounts && g.saved<g.target && g.percent>0) {
+                    val forecast=goalForecast(d,g)
+                    Text(if(forecast==null) "Недостаточно данных для прогноза" else
+                        "Ориентир · "+dateText(forecast)+" по доходам за 90 дней",color=muted)
+                }
+                OutlinedButton(onClick={configure(g)}) { Text("Настроить накопления") }
+                if(g.saved<g.target) TextButton(onClick={contribute(g)}) { Text("Учесть взнос") }
             }
         }
     }

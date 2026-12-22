@@ -40,6 +40,6 @@ internal class MonthlyPlan(data: FlowData, now: ZonedDateTime = ZonedDateTime.no
         it.next < month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
     }.sumOf { it.amount }
     private val general = limits.firstOrNull { it.budget.category=="Общий" }
-    val available = minOf(total(current)-reserve,general?.let { it.cap-it.spent } ?: Long.MAX_VALUE)
+    val available = minOf(total(current)-reserve-current.goals.sumOf { it.saved },general?.let { it.cap-it.spent } ?: Long.MAX_VALUE)
     val daily = (available.coerceAtLeast(0)-due).coerceAtLeast(0)/days
 }

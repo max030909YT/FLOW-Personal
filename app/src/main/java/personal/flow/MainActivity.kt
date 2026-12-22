@@ -57,6 +57,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        PaymentReminder.schedule(this,store.data)
         setContent { FlowApp(store, { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
             { export.launch("FLOW-operations.csv") }, { exportExcel.launch("FLOW-operations.xlsx") }) }
     }
@@ -247,7 +248,14 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
                                 "Операции" -> OperationsView(d,filterBank,{filterBank=it},filterCat,{filterCat=it},filterKind,{filterKind=it},
                                     { e -> if(e.hidden) change { x -> x.copy(entries=x.entries.map { if(it.id==e.id) it.copy(hidden=false,review=true) else it }) } else editEntry(e) })
                                 "Аналитика" -> AnalyticsView(d,period,{period=it})
-                                "Планы" -> PlansView(d,::addBudget,::addRecurring,{
+                                "Планы" -> PlansView(d,{ s ->
+                                    change { x ->
+                                        val old=x.recurring.firstOrNull { !it.income && it.name.equals(s.name,true) }
+                                        val items=if(old==null) x.recurring+Recurring(name=s.name,amount=s.amount,next=s.next)
+                                            else x.recurring.map { if(it.id==old.id) it.copy(amount=s.amount,next=s.next) else it }
+                                        x.copy(recurring=items)
+                                    }
+                                },::addBudget,::addRecurring,{
                                     val b=it
                                     form=Form("Изменить бюджет",listOf(Field("Лимит",inputMoney(b.limit),number=true),Field("Перенос остатка",if(b.rollFrom.isEmpty()) "Нет" else "Да",listOf("Нет","Да")))) { v ->
                                         val n=positive(v[0]); if(n==null) "Введите сумму" else {
@@ -257,9 +265,23 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
                                 },{ r -> change { x -> x.copy(recurring=x.recurring.map { if(it.id==r.id) it.copy(paused=!it.paused) else it }) } })
                             }
                         }
-                        "Накопления" -> GoalsView(d,::addGoal) { g ->
+                        "Накопления" -> GoalsView(d,::addGoal,{ goal ->
+                            val levels=listOf("Низкий","Средний","Высокий")
+                            form=Form("Настроить накопления",listOf(
+                                Field("Процент поступлений (0 — выкл.)",goal.percent.toString(),number=true),
+                                Field("Приоритет",levels[goal.priority-1],levels))) { v ->
+                                val pct=v[0].toIntOrNull()
+                                val max=100-d.goals.filter { it.id!=goal.id && it.saved<it.target }.sumOf { it.percent }
+                                if(pct==null || pct !in 0..max) "Доступно от 0 до $max%" else {
+                                    change { x -> x.copy(goals=x.goals.map {
+                                        if(it.id==goal.id) it.copy(percent=pct,priority=levels.indexOf(v[1])+1) else it
+                                    }) }
+                                    null
+                                }
+                            }
+                        }) { g ->
                             form=Form("Взнос в цель",listOf(Field("Сумма",number=true))) { v ->
-                                val n=positive(v[0]); if(n==null) "Введите сумму" else if(n > (total(d)-d.goals.sumOf { it.saved }).coerceAtLeast(0)) "Недостаточно свободных средств" else {
+                                val n=positive(v[0]); if(n==null) "Введите сумму" else if(n>g.target-g.saved) "Сумма превышает остаток цели" else if(n > (total(d)-reserved(d)-d.goals.sumOf { it.saved }).coerceAtLeast(0)) "Недостаточно свободных средств" else {
                                     change { x -> x.copy(goals=x.goals.map { if(it.id==g.id) it.copy(saved=it.saved+n) else it }) }; null
                                 }
                             }

@@ -33,7 +33,7 @@ data class Entry(val id: String = uid(), val account: String, val title: String,
     val kind: String, val category: String = "Прочее", val date: Long = System.currentTimeMillis(),
     val review: Boolean = false, val source: String = "", val to: String = "", val hidden: Boolean = false, val pairedSource:String = "")
 data class Budget(val id: String = uid(), val category: String, val limit: Long, val rollFrom: String = "", val carry: Long = 0)
-data class Goal(val id: String = uid(), val name: String, val target: Long, val saved: Long = 0, val due: Long = 0)
+data class Goal(val id: String = uid(), val name: String, val target: Long, val saved: Long = 0, val due: Long = 0, val percent:Int=0, val priority:Int=2, val credits:Map<String,Long> = emptyMap())
 data class Recurring(val id: String = uid(), val name: String, val amount: Long, val next: Long, val income: Boolean = false, val paused: Boolean = false)
 data class FlowData(val name: String = "", val age: Int = 0, val currency: String = "RUB",
     val accounts: List<Account> = emptyList(), val entries: List<Entry> = emptyList(),
@@ -82,7 +82,7 @@ fun encode(d: FlowData): String = obj(
     "entries" to arr(d.entries) { obj("id" to it.id,"account" to it.account,"title" to it.title,"amount" to it.amount,
         "kind" to it.kind,"category" to it.category,"date" to it.date,"review" to it.review,"source" to it.source,"to" to it.to,"hidden" to it.hidden,"pairedSource" to it.pairedSource) },
     "budgets" to arr(d.budgets) { obj("id" to it.id,"category" to it.category,"limit" to it.limit,"rollFrom" to it.rollFrom,"carry" to it.carry) },
-    "goals" to arr(d.goals) { obj("id" to it.id,"name" to it.name,"target" to it.target,"saved" to it.saved,"due" to it.due) },
+    "goals" to arr(d.goals) { obj("id" to it.id,"name" to it.name,"target" to it.target,"saved" to it.saved,"due" to it.due,"percent" to it.percent,"priority" to it.priority,"credits" to JSONObject(it.credits)) },
     "recurring" to arr(d.recurring) { obj("id" to it.id,"name" to it.name,"amount" to it.amount,"next" to it.next,"income" to it.income,"paused" to it.paused) }
 ).toString()
 fun decode(s: String): FlowData {
@@ -97,7 +97,7 @@ fun decode(s: String): FlowData {
                 it.kind=="UNKNOWN" && it.review && it.source.isNotBlank() && it.title.contains("Перенесите номер",true) && it.title.contains("в месяц",true)
             },
         j.list("budgets") { Budget(it.getString("id"),it.getString("category"),it.getLong("limit"),it.optString("rollFrom"),it.optLong("carry")) },
-        j.list("goals") { Goal(it.getString("id"),it.getString("name"),it.getLong("target"),it.optLong("saved"),it.optLong("due")) },
+        j.list("goals") { Goal(it.getString("id"),it.getString("name"),it.getLong("target"),it.optLong("saved"),it.optLong("due"),it.optInt("percent"),it.optInt("priority",2),it.optJSONObject("credits")?.let { c -> c.keys().asSequence().associateWith { key -> c.getLong(key) } }.orEmpty()) },
         j.list("recurring") { Recurring(it.getString("id"),it.getString("name"),it.getLong("amount"),it.getLong("next"),it.optBoolean("income"),it.optBoolean("paused")) },
         j.optLong("reserve"),j.optBoolean("percent"),
         if(cats == null) defaults else (0 until cats.length()).map { cats.getString(it) },
@@ -118,10 +118,12 @@ class Store private constructor(context: Context): SQLiteOpenHelper(context.appl
     @Synchronized fun update(f: (FlowData)->FlowData) {
         val current = if(data.budgets.none { it.rollFrom.isNotEmpty() }) data
             else data.copy(budgets=MonthlyPlan(data).limits.map { it.budget })
-        val next = f(current)
+        val next = allocate(current,f(current))
         val v = ContentValues().apply { put("id",1); put("payload",encode(next)) }
         writableDatabase.insertWithOnConflict("state",null,v,SQLiteDatabase.CONFLICT_REPLACE).also { check(it != -1L) }
+        val reschedule = next.recurring != data.recurring
         data = next
+        if(reschedule) runCatching { PaymentReminder.schedule(app,next) }
         if(next.budgets.isNotEmpty()) runCatching { notifyLimits(app,next,MonthlyPlan(next)) }
     }
     companion object {

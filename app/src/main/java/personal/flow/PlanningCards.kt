@@ -60,6 +60,7 @@ internal fun notifyLimits(context: Context, data: FlowData, plan: MonthlyPlan) {
         Text("До конца месяца, включая сегодня · "+plan.days+" дн.",color=muted,fontSize=13.sp)
         Text("Предстоящие списания · "+display(d,plan.due))
         Text("Защищённый резерв · "+display(d,plan.reserve))
+        if(d.goals.isNotEmpty()) Text("На цели · "+display(d,d.goals.sumOf { it.saved }))
         if(plan.limits.any { it.budget.category=="Общий" })
             Text("С учётом остатка общего бюджета",color=muted,fontSize=13.sp)
     }
