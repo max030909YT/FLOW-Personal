@@ -180,9 +180,16 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
         }
     }
     fun addBudget() {
-        form=Form("Месячный бюджет",listOf(Field("Категория","Общий",listOf("Общий")+d.categories),Field("Лимит",number=true))) { v ->
-            val n=positive(v[1]); if(n==null) "Введите положительную сумму" else {
-                change { it.copy(budgets=it.budgets.filterNot { b -> b.category==v[0] }+Budget(category=v[0],limit=n)) }; null
+        form=Form("Месячный бюджет",listOf(Field("Категория","Общий",listOf("Общий")+d.categories),Field("Лимит",number=true),Field("Перенос остатка","Нет",listOf("Нет","Да")))) { v ->
+            val n=positive(v[1])
+            when {
+                n==null -> "Введите положительную сумму"
+                d.budgets.any { it.category==v[0] } -> "Бюджет уже есть. Нажмите «Изменить» в его карточке."
+                else -> {
+                    val start = if(v[2]=="Да") java.time.YearMonth.now().toString() else ""
+                    change { it.copy(budgets=it.budgets+Budget(category=v[0],limit=n,rollFrom=start)) }
+                    null
+                }
             }
         }
     }
@@ -242,9 +249,9 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
                                 "Аналитика" -> AnalyticsView(d,period,{period=it})
                                 "Планы" -> PlansView(d,::addBudget,::addRecurring,{
                                     val b=it
-                                    form=Form("Изменить бюджет",listOf(Field("Лимит",inputMoney(b.limit),number=true))) { v ->
+                                    form=Form("Изменить бюджет",listOf(Field("Лимит",inputMoney(b.limit),number=true),Field("Перенос остатка",if(b.rollFrom.isEmpty()) "Нет" else "Да",listOf("Нет","Да")))) { v ->
                                         val n=positive(v[0]); if(n==null) "Введите сумму" else {
-                                            change { x -> x.copy(budgets=x.budgets.map { if(it.id==b.id) it.copy(limit=n) else it }) }; null
+                                            change { x -> x.copy(budgets=x.budgets.map { if(it.id==b.id) it.copy(limit=n,rollFrom=if(v[1]=="Да") java.time.YearMonth.now().toString() else "",carry=if(v[1]=="Да") it.carry.coerceAtMost(Long.MAX_VALUE-n) else 0L) else it }) }; null
                                         }
                                     }
                                 },{ r -> change { x -> x.copy(recurring=x.recurring.map { if(it.id==r.id) it.copy(paused=!it.paused) else it }) } })

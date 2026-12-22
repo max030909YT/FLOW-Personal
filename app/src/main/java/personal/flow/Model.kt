@@ -32,7 +32,7 @@ data class Account(val id: String = uid(), val name: String, val opening: Long)
 data class Entry(val id: String = uid(), val account: String, val title: String, val amount: Long,
     val kind: String, val category: String = "Прочее", val date: Long = System.currentTimeMillis(),
     val review: Boolean = false, val source: String = "", val to: String = "", val hidden: Boolean = false, val pairedSource:String = "")
-data class Budget(val id: String = uid(), val category: String, val limit: Long)
+data class Budget(val id: String = uid(), val category: String, val limit: Long, val rollFrom: String = "", val carry: Long = 0)
 data class Goal(val id: String = uid(), val name: String, val target: Long, val saved: Long = 0, val due: Long = 0)
 data class Recurring(val id: String = uid(), val name: String, val amount: Long, val next: Long, val income: Boolean = false, val paused: Boolean = false)
 data class FlowData(val name: String = "", val age: Int = 0, val currency: String = "RUB",
@@ -81,7 +81,7 @@ fun encode(d: FlowData): String = obj(
     "accounts" to arr(d.accounts) { obj("id" to it.id,"name" to it.name,"opening" to it.opening) },
     "entries" to arr(d.entries) { obj("id" to it.id,"account" to it.account,"title" to it.title,"amount" to it.amount,
         "kind" to it.kind,"category" to it.category,"date" to it.date,"review" to it.review,"source" to it.source,"to" to it.to,"hidden" to it.hidden,"pairedSource" to it.pairedSource) },
-    "budgets" to arr(d.budgets) { obj("id" to it.id,"category" to it.category,"limit" to it.limit) },
+    "budgets" to arr(d.budgets) { obj("id" to it.id,"category" to it.category,"limit" to it.limit,"rollFrom" to it.rollFrom,"carry" to it.carry) },
     "goals" to arr(d.goals) { obj("id" to it.id,"name" to it.name,"target" to it.target,"saved" to it.saved,"due" to it.due) },
     "recurring" to arr(d.recurring) { obj("id" to it.id,"name" to it.name,"amount" to it.amount,"next" to it.next,"income" to it.income,"paused" to it.paused) }
 ).toString()
@@ -96,7 +96,7 @@ fun decode(s: String): FlowData {
             it.optString("source"),it.optString("to"),it.optBoolean("hidden"),it.optString("pairedSource")) }.filterNot {
                 it.kind=="UNKNOWN" && it.review && it.source.isNotBlank() && it.title.contains("Перенесите номер",true) && it.title.contains("в месяц",true)
             },
-        j.list("budgets") { Budget(it.getString("id"),it.getString("category"),it.getLong("limit")) },
+        j.list("budgets") { Budget(it.getString("id"),it.getString("category"),it.getLong("limit"),it.optString("rollFrom"),it.optLong("carry")) },
         j.list("goals") { Goal(it.getString("id"),it.getString("name"),it.getLong("target"),it.optLong("saved"),it.optLong("due")) },
         j.list("recurring") { Recurring(it.getString("id"),it.getString("name"),it.getLong("amount"),it.getLong("next"),it.optBoolean("income"),it.optBoolean("paused")) },
         j.optLong("reserve"),j.optBoolean("percent"),
@@ -105,6 +105,7 @@ fun decode(s: String): FlowData {
         rules.keys().asSequence().associateWith { rules.getString(it) },GlassSettings.read(j.optJSONObject("glass"),j.optBoolean("simpleGlass")))
 }
 class Store private constructor(context: Context): SQLiteOpenHelper(context.applicationContext,"flow.db",null,1) {
+    private val app = context.applicationContext
     var data by mutableStateOf(FlowData())
         private set
     init {
@@ -115,10 +116,13 @@ class Store private constructor(context: Context): SQLiteOpenHelper(context.appl
     override fun onCreate(db: SQLiteDatabase) { db.execSQL("CREATE TABLE state (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)") }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) { error("Unsupported database version") }
     @Synchronized fun update(f: (FlowData)->FlowData) {
-        val next = f(data)
+        val current = if(data.budgets.none { it.rollFrom.isNotEmpty() }) data
+            else data.copy(budgets=MonthlyPlan(data).limits.map { it.budget })
+        val next = f(current)
         val v = ContentValues().apply { put("id",1); put("payload",encode(next)) }
         writableDatabase.insertWithOnConflict("state",null,v,SQLiteDatabase.CONFLICT_REPLACE).also { check(it != -1L) }
         data = next
+        if(next.budgets.isNotEmpty()) runCatching { notifyLimits(app,next,MonthlyPlan(next)) }
     }
     companion object {
         @Volatile private var instance: Store? = null

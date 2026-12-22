@@ -116,6 +116,7 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
         verticalArrangement=Arrangement.spacedBy(20.dp)) {
         BalanceHero(d,free,open)
         DestinationGrid(d,open)
+        DailyCard(d,MonthlyPlan(d))
         ChartGlass(d) {
             Heading("Динамика баланса")
             PeriodPicker(d,period,setPeriod)
@@ -306,17 +307,28 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
 }
 @Composable fun PlansView(d: FlowData,addBudget: ()->Unit,addRecurring: ()->Unit,editBudget: (Budget)->Unit,toggle: (Recurring)->Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-        Heading("Бюджеты")
-        Button(onClick=addBudget) { Text("Установить бюджет") }
-        d.budgets.forEach { b ->
-            val spent=d.entries.filter { !it.hidden && it.date>=startOf("Месяц") && (it.kind=="OUT" || it.kind=="HOLD") &&
-                (b.category=="Общий" || it.category==b.category) }.sumOf { it.amount }
-            CardBox(Modifier.clickable { editBudget(b) }) {
-                Heading(b.category)
-                Text(display(d,spent)+" / "+display(d,b.limit))
-                if(!d.hideAmounts) LinearProgressIndicator(progress={ (spent.toFloat()/b.limit).coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth())
+        val plan = MonthlyPlan(d)
+        DailyCard(d,plan)
+        ChartGlass(d) {
+            Heading("Бюджеты")
+            Alerts(d,plan)
+            OutlinedButton(onClick=addBudget) { Text("Установить бюджет") }
+        }
+        plan.limits.forEach { state ->
+            val b = state.budget
+            ChartGlass(d) {
+                Row(verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f)) { Heading(b.category) }
+                    TextButton(onClick={editBudget(b)}) { Text("Изменить") }
+                }
+                Text(display(d,state.spent)+" / "+display(d,state.cap))
+                if(!d.hideAmounts) LinearProgressIndicator(progress={ (state.spent.toFloat()/state.cap).coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth())
+                if (b.rollFrom.isNotEmpty()) Text("Перенесено · "+display(d,b.carry),color=muted)
+                Text(if(state.spent>state.cap) "Превышение · "+display(d,state.spent-state.cap)
+                    else "Осталось · "+display(d,state.cap-state.spent))
             }
         }
+        ExpenseCalendar(d,null,plan.today)
         Heading("Регулярные платежи")
         Button(onClick=addRecurring) { Text("Добавить платёж") }
         d.recurring.sortedBy { it.next }.forEach { r ->

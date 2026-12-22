@@ -14,26 +14,27 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
-@Composable internal fun ExpenseCalendar(d: FlowData, stats: Spending, today: LocalDate) {
+@Composable internal fun ExpenseCalendar(d: FlowData, stats: Spending?, today: LocalDate) {
     var selected by remember(today) { mutableStateOf(today) }
+    val payments = d.recurring.filterNot { it.paused }.groupBy { Instant.ofEpochMilli(it.next).atZone(ZoneId.systemDefault()).toLocalDate() }
     val month = YearMonth.from(selected)
     val amounts = (1..month.lengthOfMonth()).map { day ->
-        stats.daily[month.atDay(day)].orEmpty().sumOf { it.amount }
+        if(stats==null) payments[month.atDay(day)].orEmpty().sumOf { it.amount } else stats.daily[month.atDay(day)].orEmpty().sumOf { it.amount }
     }
     val maximum = amounts.max().coerceAtLeast(1)
     val title = month.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale.forLanguageTag("ru")))
     CardBox {
-        Heading("Календарь расходов")
+        Heading(if(stats==null) "Календарь платежей" else "Календарь расходов")
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) {
             TextButton(onClick={ selected=selected.minusMonths(1) }) { Text("‹",fontSize=24.sp) }
             Text(title.replaceFirstChar { it.uppercase() })
-            TextButton(enabled=month<YearMonth.from(today),onClick={ selected=minOf(today,selected.plusMonths(1)) }) { Text("›",fontSize=24.sp) }
+            TextButton(enabled=stats==null || month<YearMonth.from(today),onClick={ selected=if(stats==null) selected.plusMonths(1) else minOf(today,selected.plusMonths(1)) }) { Text("›",fontSize=24.sp) }
         }
-        if (!d.hideAmounts) {
+        if (stats!=null && !d.hideAmounts) {
             Row(Modifier.fillMaxWidth().height(76.dp),verticalAlignment=Alignment.Bottom) {
                 amounts.forEachIndexed { index, amount ->
                     val date = month.atDay(index+1)
-                    Box(Modifier.weight(1f).fillMaxHeight().clickable(enabled=date<=today) { selected=date },
+                    Box(Modifier.weight(1f).fillMaxHeight().clickable(enabled=stats==null || date<=today) { selected=date },
                         contentAlignment=Alignment.BottomCenter) {
                         if (amount>0) Box(Modifier.fillMaxWidth(.65f).height((72f*amount/maximum).coerceAtLeast(2f).dp)
                             .clip(CircleShape).background(if(date==selected) textColor else muted.copy(alpha=.55f)))
@@ -56,14 +57,21 @@ import java.util.Locale
                     else {
                         val date = month.atDay(index+1)
                         Box(cell.clip(CircleShape).background(if(date==selected) textColor else cardColor)
-                            .clickable(enabled=date<=today) { selected=date },contentAlignment=Alignment.Center) {
-                            val ink = if(date==selected) cardColor else if(date>today) muted.copy(alpha=.45f) else textColor
+                            .clickable(enabled=stats==null || date<=today) { selected=date },contentAlignment=Alignment.Center) {
+                            val ink = if(date==selected) cardColor else if(stats!=null && date>today) muted.copy(alpha=.45f) else textColor
                             Text((index+1).toString(),color=ink,fontSize=14.sp)
                             if(amounts[index]>0) Box(Modifier.align(Alignment.BottomCenter).padding(bottom=4.dp).size(3.dp).background(ink,CircleShape))
                         }
                     }
                 }
             }
+        }
+        if(stats==null) {
+            Text(dateText(selected.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()))
+            val items = payments[selected].orEmpty()
+            if(items.isEmpty()) Text("Нет платежей",color=muted)
+            items.forEach { Text(it.name+" · "+(if(d.hideAmounts) "" else if(it.income) "+" else "−")+display(d,it.amount)) }
+            return@CardBox
         }
         Text(dateText(selected.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli())+"  ·  "+display(d,amounts[selected.dayOfMonth-1]))
         val items = stats.daily[selected].orEmpty()
