@@ -1,5 +1,6 @@
 package personal.flow
 
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -157,7 +158,7 @@ private fun balancePoints(d: FlowData, since: Long, account: Account?): List<Cha
         val change=change(it)
         if(change!=0L) { value+=change; points.add(ChartPoint(it.date,value)) }
     }
-    points.add(ChartPoint(now,value))
+    if(points.size>1) points[0]=points.first().copy(time=points[1].time)
     return points
 }
 private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault())
@@ -165,7 +166,12 @@ private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDef
 
 @Composable fun BalanceChart(d: FlowData, period: String, account: Account? = null) {
     val points=balancePoints(d,startOf(period),account)
-    val changed=points.any { it.value!=points.first().value }
+    val changed=points.size>1
+    val animate=motionEnabled()
+    val segments=key(period,account?.id,points.first().time) {
+        animateFloatAsState(points.lastIndex.coerceAtLeast(1).toFloat(),
+            if(animate) tween(360) else snap(),label="Balance spacing")
+    }
     val neutral=if(d.light) Color(0xFF575A61) else Color(0xFFCFD1D5)
     val summary=if(d.hideAmounts) "График скрыт" else if(!changed) "Нет изменений баланса за период" else
         "Баланс за период: с ${money(points.first().value,d.currency)} до ${money(points.last().value,d.currency)}"
@@ -177,12 +183,12 @@ private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDef
                 if(changed && !d.hideAmounts) {
                     val low=points.minOf { it.value }.toDouble()
                     val span=(points.maxOf { it.value }.toDouble()-low).coerceAtLeast(1.0)
-                    val t0=points.first().time
-                    val dt=(points.last().time-t0).coerceAtLeast(1)
-                    fun pos(v: ChartPoint) = Offset(((w-3.8.dp.toPx())*(v.time-t0).toDouble()/dt).toFloat().coerceIn(0f,w),
+                    // Each balance change occupies one interval, including simultaneous entries.
+                    val count=segments.value.coerceAtMost(points.lastIndex.toFloat())
+                    fun pos(index:Int,v: ChartPoint) = Offset((w-3.8.dp.toPx())*(index/count).coerceAtMost(1f),
                         (h*.88-(v.value-low)/span*h*.76).toFloat())
                     // Monotone cubic interpolation, with level tangents at turning points.
-                    val xy=points.map(::pos)
+                    val xy=points.mapIndexed(::pos)
                     fun slope(i:Int):Float {
                         val dx=xy[i+1].x-xy[i].x
                         return if(dx<=0f) 0f else (xy[i+1].y-xy[i].y)/dx
@@ -206,7 +212,7 @@ private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDef
                         curve.cubicTo(p.x+dx,p.y+dx*tangent(i),q.x-dx,q.y-dx*tangent(i+1),q.x,q.y)
                         drawPath(curve,lineColor,style=stroke)
                     }
-                    drawCircle(lineColor,3.8.dp.toPx(),pos(points.last()).copy(x=w-3.8.dp.toPx()))
+                    drawCircle(lineColor,3.8.dp.toPx(),xy.last())
                 }
             }
             if(!changed || d.hideAmounts) Text(if(d.hideAmounts) "Суммы скрыты" else "Нет изменений за период",
