@@ -224,9 +224,10 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
 fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход","TRANSFER" to "Перевод","HOLD" to "Удержание",
     "REFUND" to "Возврат","CANCEL" to "Отмена","UNKNOWN" to "На проверке")[k] ?: k
 @Composable fun AnalyticsView(d: FlowData,period: String,setPeriod: (String)->Unit) {
-    val entries=d.entries.filter { !it.hidden && it.date>=startOf(period) }
-    val income=entries.filter { it.kind=="IN" }.sumOf { it.amount }
-    val expense=entries.filter { it.kind=="OUT" || it.kind=="HOLD" }.sumOf { it.amount }-entries.filter { it.kind=="REFUND" }.sumOf { it.amount }
+    val comparison = PeriodComparison(d.entries, period)
+    val entries = comparison.current.entries
+    val income = comparison.current.income
+    val expense = comparison.current.expense
     val groups=entries.filter { it.kind=="OUT" || it.kind=="HOLD" }.groupBy { it.category }.mapValues { it.value.sumOf { e -> e.amount } }.toList().sortedByDescending { it.second }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         PeriodPicker(d,period,setPeriod)
@@ -236,6 +237,29 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
             Text("Доходы  ·  "+display(d,income))
             Text("Чистые расходы  ·  "+display(d,expense))
             BalanceChart(d,period)
+        }
+        CardBox {
+            Heading("Сравнение периодов")
+            val previous = comparison.previous
+            Text("Прошлый период · " + comparison.previousLabel, color=muted, fontSize=12.sp)
+            if (previous.entries.isEmpty()) {
+                Text("За прошлый период нет операций для сравнения.", color=muted)
+            } else {
+                listOf(
+                    Triple("Доходы", previous.income, income),
+                    Triple("Чистые расходы", previous.expense, expense),
+                    Triple("Результат", previous.result, income-expense)
+                ).forEach { (label, old, current) ->
+                    val diff = current - old
+                    Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(label)
+                            Text("Было " + display(d,old), color=muted, fontSize=12.sp)
+                        }
+                        Text((if (!d.hideAmounts && diff>0) "+" else "") + display(d,diff))
+                    }
+                }
+            }
         }
         CardBox {
             Heading("Расходы по категориям")
