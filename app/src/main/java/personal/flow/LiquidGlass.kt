@@ -131,7 +131,7 @@ private val tabs=listOf("Финансы","Накопления","Профиль"
         .background(Brush.verticalGradient(if(light)
             listOf(Color(0xFFE9EBEE),Color(0xFFD8DBE0))
             else listOf(Color(0xFF151619),Color(0xFF0D0E10))))
-        .border(1.dp,muted.copy(alpha=.28f),shape)
+        .border(.6.dp,muted.copy(alpha=.24f),shape)
         .pointerInput(motion,density,settings) {
             val slop=viewConfiguration.touchSlop
             awaitEachGesture {

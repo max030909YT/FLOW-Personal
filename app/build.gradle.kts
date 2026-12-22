@@ -7,11 +7,11 @@ android {
     namespace = "personal.flow"
     compileSdk = 35
     defaultConfig {
-        applicationId = "personal.flow"
+        applicationId = "personal.flow.premium"
         minSdk = 34
         targetSdk = 35
         versionCode = 11
-        versionName = "0.5.6"
+        versionName = "0.5.6-premium.1"
     }
     buildFeatures { compose = true }
     compileOptions {

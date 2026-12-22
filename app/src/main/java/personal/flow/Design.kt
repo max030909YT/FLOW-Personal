@@ -87,27 +87,28 @@ import java.util.Locale
             Box(Modifier.size(40.dp),contentAlignment=Alignment.Center) { FlowMark(textColor) }
         }
         Spacer(Modifier.width(8.dp))
-        Text(title,Modifier.weight(1f),fontSize=28.sp,fontWeight=FontWeight.SemiBold,color=textColor)
+        Text(if(title=="Финансы") "FLOW" else title,Modifier.weight(1f),letterSpacing=if(title=="Финансы") 2.sp else (-.5).sp,fontSize=if(title=="Финансы") 18.sp else 25.sp,fontWeight=FontWeight.SemiBold,color=textColor)
         VisibilityButton(hidden,muted,toggleHidden)
     }
 }
 
 @Composable fun DestinationGrid(open: (String)->Unit) {
-    val names=listOf("Счета","Операции","Аналитика","Планы")
-    val scale=LocalDensity.current.fontScale
+    val large=LocalDensity.current.fontScale>1.15f
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns=if(maxWidth>=600.dp && scale<1.3f) 4 else 2
-        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            names.chunked(columns).forEach { row ->
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    row.forEach { name ->
-                        val shape=RoundedCornerShape(18.dp)
-                        Row(Modifier.weight(1f).heightIn(min=56.dp).clip(shape).background(cardColor)
-                            .border(1.dp,muted.copy(alpha=.12f),shape).clickable(role=Role.Button) { open(name) }
-                            .padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,
-                            horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            FlowSymbol(name,textColor.copy(alpha=.86f))
-                            Text(name,Modifier.weight(1f),fontSize=15.sp,fontWeight=FontWeight.Medium,color=textColor)
+        val columns=if(large || maxWidth<324.dp) 2 else 4
+        Column(verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            listOf("Счета","Операции","Аналитика","Планы").chunked(columns).forEach { group ->
+                Row(Modifier.fillMaxWidth()) {
+                    group.forEach { name ->
+                        Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
+                            .clickable(role=Role.Button) { open(name) }.padding(vertical=4.dp),
+                            horizontalAlignment=Alignment.CenterHorizontally,
+                            verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                            Box(Modifier.size(50.dp).background(cardColor,RoundedCornerShape(50))
+                                .border(.5.dp,muted.copy(alpha=.17f),RoundedCornerShape(50)),contentAlignment=Alignment.Center) {
+                                FlowSymbol(name,textColor,Modifier.size(23.dp))
+                            }
+                            Text(name,fontSize=13.sp,lineHeight=17.sp,color=textColor)
                         }
                     }
                 }
@@ -116,6 +117,42 @@ import java.util.Locale
     }
 }
 
+@Composable fun BalanceHero(d:FlowData,free:Long,open:(String)->Unit) {
+    val ink=textColor
+    val shape=RoundedCornerShape(30.dp)
+    Box(Modifier.fillMaxWidth().clip(shape).background(androidx.compose.ui.graphics.Brush.linearGradient(
+        if(d.light) listOf(Color.White,Color(0xFFE0E3E9)) else listOf(Color(0xFF292B30),Color(0xFF121315))))
+        .border(.7.dp,ink.copy(alpha=.12f),shape)) {
+        Canvas(Modifier.matchParentSize()) {
+            val w=size.width
+            val h=size.height
+            repeat(38) { i ->
+                val t=i/37f
+                val wave=Path().apply {
+                    moveTo(w*.22f,h*(1.18f+t*.3f))
+                    cubicTo(w*.78f,h*(.78f-t*.32f),w*.74f,h*(1.07f-t*.95f),w*1.1f,h*(.18f+t*.54f))
+                }
+                drawPath(wave,ink.copy(alpha=.035f+.155f*t*t),style=Stroke(.65.dp.toPx()))
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(role=Role.Button){open("Счета")},
+                verticalAlignment=Alignment.CenterVertically) {
+                Text("Расчётный баланс",Modifier.weight(1f),fontSize=15.sp,color=ink.copy(alpha=.8f))
+                FlowSymbol("Далее",ink,Modifier.size(17.dp))
+            }
+            val value=display(d,total(d))
+            Text(value,fontSize=when { value.length>15 -> 24.sp; value.length>10 -> 31.sp; else -> 40.sp },
+                lineHeight=46.sp,letterSpacing=(-1).sp,fontWeight=FontWeight.SemiBold,color=ink)
+            Spacer(Modifier.height(9.dp))
+            Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable(role=Role.Button){open("Планы")}
+                .background(cardColor.copy(alpha=.80f)).padding(horizontal=13.dp,vertical=9.dp)) {
+                Text("Свободно на 30 дней",fontSize=12.sp,lineHeight=16.sp,color=muted)
+                Text(display(d,free),fontSize=17.sp,fontWeight=FontWeight.Medium,color=ink)
+            }
+        }
+    }
+}
 private data class ChartPoint(val time: Long, val value: Long)
 private fun balancePoints(d: FlowData, since: Long, account: Account?): List<ChartPoint> {
     val accounts=if(account==null) d.accounts else listOf(account)
@@ -144,7 +181,7 @@ private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDef
         Box(Modifier.fillMaxWidth().height(116.dp).semantics { contentDescription=summary },contentAlignment=Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val w=size.width; val h=size.height
-                for(i in 1..3) drawLine(neutral.copy(alpha=.14f),Offset(0f,h*i/4),Offset(w,h*i/4),1.dp.toPx())
+                for(i in 1..3) drawLine(neutral.copy(alpha=.08f),Offset(0f,h*i/4),Offset(w,h*i/4),1.dp.toPx())
                 if(changed && !d.hideAmounts) {
                     val low=points.minOf { it.value }.toDouble()
                     val span=(points.maxOf { it.value }.toDouble()-low).coerceAtLeast(1.0)
@@ -176,3 +213,4 @@ private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDef
         }
     }
 }
+
