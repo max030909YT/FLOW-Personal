@@ -137,7 +137,7 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
         verticalArrangement=Arrangement.spacedBy(20.dp)) {
         BalanceHero(d,free,open)
         DestinationGrid(open)
-        CardBox {
+        ChartGlass(d) {
             Heading("Динамика баланса")
             PeriodPicker(period,setPeriod)
             BalanceChart(d,period)
@@ -171,7 +171,7 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
             }
         } else {
             TextButton(onClick={select("")}) { Text("‹  Все счета") }
-            CardBox {
+            ChartGlass(d) {
                 Label(a.name)
                 Text(display(d,balance(a,d.entries)),fontSize=30.sp)
                 BalanceChart(d,"Месяц",a)
@@ -251,7 +251,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
     val groups=entries.filter { it.kind=="OUT" || it.kind=="HOLD" }.groupBy { it.category }.mapValues { it.value.sumOf { e -> e.amount } }.toList().sortedByDescending { it.second }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         PeriodPicker(period,setPeriod)
-        CardBox {
+        ChartGlass(d) {
             Label("ФИНАНСОВЫЙ РЕЗУЛЬТАТ")
             Text(display(d,income-expense),fontSize=28.sp)
             Text("Доходы  ·  "+display(d,income))

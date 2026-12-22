@@ -187,7 +187,7 @@ private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDef
                     val span=(points.maxOf { it.value }.toDouble()-low).coerceAtLeast(1.0)
                     val t0=points.first().time
                     val dt=(points.last().time-t0).coerceAtLeast(1)
-                    fun pos(v: ChartPoint) = Offset((w*(v.time-t0).toDouble()/dt).toFloat().coerceIn(0f,w),
+                    fun pos(v: ChartPoint) = Offset(((w-3.8.dp.toPx())*(v.time-t0).toDouble()/dt).toFloat().coerceIn(0f,w),
                         (h*.88-(v.value-low)/span*h*.76).toFloat())
                     // Monotone cubic interpolation, with level tangents at turning points.
                     val xy=points.map(::pos)
@@ -202,19 +202,19 @@ private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDef
                         return if(left*right<=0f) 0f else 2f*left*right/(left+right)
                     }
                     val curve=Path()
-                    val stroke=Stroke(2.dp.toPx(),cap=StrokeCap.Round)
+                    val stroke=Stroke(3.4.dp.toPx(),cap=StrokeCap.Round)
                     var lineColor=neutral
                     for(i in 0 until xy.lastIndex) {
                         val p=xy[i]
                         val q=xy[i+1]
                         val dx=(q.x-p.x)/3f
-                        if(q.y!=p.y) lineColor=if(q.y<p.y) Color(0xFF50D48A) else Color(0xFFFF625B)
+                        if(q.y!=p.y) lineColor=if(q.y<p.y) (if(d.light) Color(0xFF00834B) else Color(0xFF00ED83)) else (if(d.light) Color(0xFFD41937) else Color(0xFFFF304D))
                         curve.reset()
                         curve.moveTo(p.x,p.y)
                         curve.cubicTo(p.x+dx,p.y+dx*tangent(i),q.x-dx,q.y-dx*tangent(i+1),q.x,q.y)
                         drawPath(curve,lineColor,style=stroke)
                     }
-                    drawCircle(neutral,3.dp.toPx(),pos(points.last()))
+                    drawCircle(lineColor,3.8.dp.toPx(),pos(points.last()).copy(x=w-3.8.dp.toPx()))
                 }
             }
             if(!changed || d.hideAmounts) Text(if(d.hideAmounts) "Суммы скрыты" else "Нет изменений за период",
