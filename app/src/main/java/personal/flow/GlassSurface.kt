@@ -267,14 +267,15 @@ internal class GlassSurface(private val cols: Int, private val rows: Int) {
         return RenderEffect.createRuntimeShaderEffect(s,"content").asComposeRenderEffect()
     }
 
-    fun drawFallback(scope: DrawScope, motion: GlassMotion, settings: GlassSettings, density: Float, light: Boolean) = with(scope) {
+    fun drawFallback(scope: DrawScope, motion: GlassMotion, settings: GlassSettings, density: Float, light: Boolean, base: Color? = null) = with(scope) {
         if(motion.rx<=0) return@with
         val lens=lensSize(motion,settings,density)
         val rx=lens.width; val ry=lens.height
         val radius=min(GLASS_CORNER_RADIUS_DP*density,min(rx,ry))
         val origin=Offset(motion.x*density-rx,motion.y*density-ry)
         val extent=Size(rx*2,ry*2)
-        drawRoundRect(Color.Black.copy(alpha=.18f*settings[GlassParameter.CONTACT]),
+        if(base != null) drawRoundRect(base,origin,extent,CornerRadius(radius))
+        else drawRoundRect(Color.Black.copy(alpha=.18f*settings[GlassParameter.CONTACT]),
             origin+Offset(0f,density),extent,CornerRadius(radius))
         drawRoundRect(if(light) Color(0x44FFFFFF) else Color(0x445C6068),
             origin,extent,CornerRadius(radius))

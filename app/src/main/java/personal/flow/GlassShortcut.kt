@@ -61,11 +61,11 @@ import kotlin.math.*
                 scaleY=1f+abs(pull.y)*.12f-abs(pull.x)*.04f
                 shape=CircleShape
                 clip=true
-            }.background(base)) {
+            }) {
                 if(surface.available) Canvas(Modifier.matchParentSize().graphicsLayer {
                     renderEffect=surface.effect(size,motion,d.glass,density,d.light,quality,press.coerceIn(0f,1f),pull)
                 }) { drawRect(backing) }
-                else Canvas(Modifier.matchParentSize()) { surface.drawFallback(this,motion,d.glass,density,d.light) }
+                else Canvas(Modifier.matchParentSize()) { surface.drawFallback(this,motion,d.glass,density,d.light,base) }
             }
             FlowSymbol(name,textColor,Modifier.size(23.dp))
         }
