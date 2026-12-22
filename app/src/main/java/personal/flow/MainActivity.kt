@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -215,7 +214,7 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
                         screenBackdrop.record { this@drawWithContent.drawContent() }
                         drawLayer(screenBackdrop)
                     }
-                    .background(Brush.verticalGradient(listOf(if(d.light) pageColor else Color(0xFF101114),pageColor)))) {
+                    .background(pageColor)) {
                 ScreenTopBar(if(nested) section else tab,if(nested) goBack else null,d.hideAmounts) {
                     change { it.copy(hideAmounts=!it.hideAmounts) }
                 }
