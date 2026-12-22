@@ -197,7 +197,12 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
         }
     }
     MaterialTheme(colorScheme=colors) {
-        Surface(Modifier.fillMaxSize(),color=pageColor) {
+        Surface(
+            modifier = Modifier.fillMaxSize()
+                .background(bg)
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
+            color = pageColor
+        ) {
             if(d.name.isBlank()) Onboarding { name,age,currency,accounts ->
                 change { it.copy(name=name,age=age,currency=currency,accounts=accounts+Account(name="Наличные",opening=0),mainAccount=accounts.firstOrNull()?.id ?: "") }
                 info="Добро пожаловать! В разделе «Финансы» доступны счета, операции и планы. Подключите уведомления в профиле. Баланс рассчитывается по полученным операциям."
