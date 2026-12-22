@@ -53,9 +53,14 @@ fun balance(a: Account, entries: List<Entry>) = a.opening + entries.sumOf { delt
 fun total(d: FlowData) = d.accounts.sumOf { balance(it, d.entries) }
 fun reserved(d: FlowData) = if (d.reservePercent) (total(d).coerceAtLeast(0) * d.reserve.coerceIn(0,100) / 100) else d.reserve
 fun classify(title: String, rules: Map<String,String>): String {
-    rules.entries.firstOrNull { title.contains(it.key, ignoreCase = true) }?.let { return it.value }
+    rules.entries.filter { it.key.isNotBlank() && title.contains(it.key, ignoreCase = true) }.maxByOrNull { it.key.length }?.let { return it.value }
     val t = title.lowercase()
     return when {
+        listOf("яндекс плюс", "yandex plus", "подписка", "spotify").any { it in t } -> "Подписки"
+        listOf("wildberries", "вайлдберриз", "озон", "ozon", "lamoda").any { it in t } -> "Покупки"
+        listOf("кинотеатр", "cinema", "боулинг").any { it in t } -> "Развлечения"
+        listOf("жкх", "квартплата", "электроэнергия").any { it in t } -> "Жильё"
+        listOf("репетитор", "skillbox", "учебный центр").any { it in t } -> "Образование"
         listOf("пятёр", "пятер", "магнит", "вкусвилл", "продукт", "lenta", "перекр").any { it in t } -> "Продукты"
         listOf("такси", "метро", "uber", "транспорт").any { it in t } -> "Транспорт"
         listOf("кафе", "кофе", "ресторан", "coffee").any { it in t } -> "Рестораны и кафе"

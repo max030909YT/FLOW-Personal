@@ -270,12 +270,28 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
                     modifier=Modifier.fillMaxWidth())
             }
         }
+        val today = LocalDate.now()
+        val stats = remember(d, today) { Spending(d, java.time.ZonedDateTime.now()) }
+        ExpenseCalendar(d, stats, today)
         CardBox {
-            Label("ПРОГНОЗ")
-            val days=LocalDate.now().dayOfMonth.toLong()
-            val month=d.entries.filter { !it.hidden && it.date>=startOf("Месяц") && it.kind=="OUT" }.sumOf { it.amount }
-            listOf(7,30,90).forEach { Text("$it дн.  ·  "+display(d,month/days*it)) }
-            Text("Оценка по среднему расходу текущего месяца.",color=muted,fontSize=12.sp)
+            Heading("Необычные расходы")
+            Text("От трёх медианных сумм по 5–20 предыдущим покупкам в категории.",color=muted,fontSize=13.sp)
+            val unusual = stats.unusual(entries)
+            if (unusual.isEmpty()) Text("Нет совпадений за период",color=muted)
+            unusual.forEach { (entry, median) ->
+                Text(entry.category+" · "+dateText(entry.date))
+                Text(display(d,entry.amount)+"  ·  обычно "+display(d,median),color=muted)
+            }
+        }
+        CardBox {
+            Heading("Прогноз расходов")
+            Text(if(stats.days==0L) "Нет расходов за последние 30 дней." else
+                "Среднее за ${stats.days} дн. с учётом удержаний. Платежи показаны отдельно и не прибавлены к оценке.",
+                color=muted,fontSize=13.sp)
+            listOf(7,30,90).forEach { days ->
+                Text("$days дн.  ·  "+if(stats.days==0L) "Нет оценки" else display(d,stats.estimate(days)))
+                Text("Ближайшие списания  ·  "+display(d,stats.scheduled(days)),color=muted,fontSize=13.sp)
+            }
         }
         CardBox {
             Heading("Финансовый помощник")
