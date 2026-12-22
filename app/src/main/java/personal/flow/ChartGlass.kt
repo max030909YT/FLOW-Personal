@@ -12,14 +12,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
 
-private const val chartLens = """
+internal const val chartLens = """
 uniform shader backing;
 uniform float2 extent;
 uniform float dp;
 uniform float bright;
+uniform float radius;
+uniform float phase;
 half4 main(float2 p) {
     float2 b=extent*0.5;
-    float r=min(28.0*dp,min(b.x,b.y));
+    float r=min(radius*dp,min(b.x,b.y));
     float2 q=abs(p-b)-b+float2(r);
     float2 v=max(q,float2(0.0));
     float d=max(0.0,r-length(v)-min(max(q.x,q.y),0.0))/dp;
@@ -30,7 +32,7 @@ half4 main(float2 p) {
     float3 base=backing.eval(uv).rgb*0.5;
     base+=(backing.eval(uv+dx).rgb+backing.eval(uv-dx).rgb+
            backing.eval(uv+dx.yx).rgb+backing.eval(uv-dx.yx).rgb)*0.125;
-    float key=max(dot(n,float2(-0.55,-0.835)),0.0);
+    float key=max(dot(n,normalize(float2(-0.55+phase,-0.835))),0.0);
     float shine=(0.12+0.38*key)*exp(-d*d*1.7)+0.07*key*bend;
     float3 tint=mix(float3(0.08,0.085,0.10),float3(1.0),bright);
     float3 glass=mix(base,tint,0.36);
@@ -43,7 +45,7 @@ half4 main(float2 p) {
     val lens=remember { runCatching { RuntimeShader(chartLens) }.getOrNull() }
     val backing=remember(d.light) {
         Brush.linearGradient(if(d.light) listOf(Color.White,Color(0xFFE6E9EF),Color.White)
-            else listOf(Color(0xFF393D45),Color(0xFF1C1E23),Color(0xFF101114),Color(0xFF262930)))
+            else listOf(Color(0xFF292C32),Color(0xFF15161A),Color(0xFF0D0E10),Color(0xFF1D1F24)))
     }
     Box(Modifier.fillMaxWidth().clip(shape).background(cardColor)
         .border(.6.dp,textColor.copy(alpha=.15f),shape)) {
@@ -51,6 +53,8 @@ half4 main(float2 p) {
             if(size.width>0 && size.height>0) {
                 lens.setFloatUniform("extent",size.width,size.height)
                 lens.setFloatUniform("dp",density)
+                lens.setFloatUniform("radius",28f)
+                lens.setFloatUniform("phase",0f)
                 lens.setFloatUniform("bright",if(d.light) 1f else 0f)
                 renderEffect=RenderEffect.createRuntimeShaderEffect(lens,"backing").asComposeRenderEffect()
             }

@@ -108,27 +108,6 @@ fun chartValues(d: FlowData, since: Long, account: Account? = null): List<Long> 
     return if(result.size>150) result.takeLast(150) else result
 }
 fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else money(n,d.currency)
-@Composable fun PeriodPicker(period: String,set: (String)->Unit) {
-    val scale=LocalDensity.current.fontScale
-    if(scale>1.3f) {
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            listOf("День","Неделя","Месяц","Год").forEach { FlowChip(period==it,{set(it)},it) }
-        }
-        return
-    }
-    val shape=RoundedCornerShape(50)
-    Row(Modifier.fillMaxWidth().clip(shape).background(subColor).padding(4.dp)) {
-        listOf("День","Неделя","Месяц","Год").forEach { p ->
-            Box(Modifier.weight(1f).heightIn(min=44.dp).clip(RoundedCornerShape(50))
-                .background(if(period==p) textColor else Color.Transparent)
-                .selectable(selected=period==p,role=Role.RadioButton,onClick={ set(p) })
-                .padding(horizontal=3.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
-                Text(p,color=if(period==p) pageColor else muted,fontSize=13.sp,
-                    fontWeight=if(period==p) FontWeight.SemiBold else FontWeight.Medium)
-            }
-        }
-    }
-}
 @Composable fun Overview(d: FlowData,period: String,setPeriod: (String)->Unit,open: (String)->Unit,profile: ()->Unit) {
     val upcoming=d.recurring.filter { !it.income && !it.paused && it.next >= startOf("День") && it.next < System.currentTimeMillis()+30L*86400000 }
     val free=total(d)-reserved(d)-upcoming.sumOf { it.amount }
@@ -139,7 +118,7 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
         DestinationGrid(open)
         ChartGlass(d) {
             Heading("Динамика баланса")
-            PeriodPicker(period,setPeriod)
+            PeriodPicker(d,period,setPeriod)
             BalanceChart(d,period)
         }
         Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
@@ -250,7 +229,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
     val expense=entries.filter { it.kind=="OUT" || it.kind=="HOLD" }.sumOf { it.amount }-entries.filter { it.kind=="REFUND" }.sumOf { it.amount }
     val groups=entries.filter { it.kind=="OUT" || it.kind=="HOLD" }.groupBy { it.category }.mapValues { it.value.sumOf { e -> e.amount } }.toList().sortedByDescending { it.second }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-        PeriodPicker(period,setPeriod)
+        PeriodPicker(d,period,setPeriod)
         ChartGlass(d) {
             Label("ФИНАНСОВЫЙ РЕЗУЛЬТАТ")
             Text(display(d,income-expense),fontSize=28.sp)
