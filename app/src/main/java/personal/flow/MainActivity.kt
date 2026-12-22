@@ -58,7 +58,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PaymentReminder.schedule(this,store.data)
-        setContent { FlowApp(store, { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+        setContent { FlowApp(store, intent.getBooleanExtra("showBrief",false), { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
             { export.launch("FLOW-operations.csv") }, { exportExcel.launch("FLOW-operations.xlsx") }) }
     }
 }
@@ -123,7 +123,7 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
             fontSize=if(compact) 12.sp else 13.sp,fontWeight=if(selected) FontWeight.SemiBold else FontWeight.Medium)
     }
 }
-@Composable fun FlowApp(store: Store, openAccess: ()->Unit, export: ()->Unit, exportExcel: ()->Unit) {
+@Composable fun FlowApp(store: Store, showBrief:Boolean, openAccess: ()->Unit, export: ()->Unit, exportExcel: ()->Unit) {
     val d=store.data
     isLight=d.light
     val ink=textColor
@@ -139,7 +139,7 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
         error=ink,errorContainer=subColor,onError=pageColor,onErrorContainer=ink,
         inverseSurface=ink,inverseOnSurface=pageColor,inversePrimary=pageColor)
     var tab by remember { mutableStateOf("Финансы") }
-    var section by remember { mutableStateOf("Обзор") }
+    var section by remember { mutableStateOf(if(showBrief) "Аналитика" else "Обзор") }
     var form by remember { mutableStateOf<Form?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
     var selectedAccount by remember { mutableStateOf("") }

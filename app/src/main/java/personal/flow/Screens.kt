@@ -231,6 +231,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
     val expense = comparison.current.expense
     val groups=entries.filter { it.kind=="OUT" || it.kind=="HOLD" }.groupBy { it.category }.mapValues { it.value.sumOf { e -> e.amount } }.toList().sortedByDescending { it.second }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+        AdvisorCard(d)
         PeriodPicker(d,period,setPeriod)
         ChartGlass(d) {
             Label("ФИНАНСОВЫЙ РЕЗУЛЬТАТ")
@@ -293,15 +294,6 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
                 Text("$days дн.  ·  "+if(stats.days==0L) "Нет оценки" else display(d,stats.estimate(days)))
                 Text("Ближайшие списания  ·  "+display(d,stats.scheduled(days)),color=muted,fontSize=13.sp)
             }
-        }
-        CardBox {
-            Heading("Финансовый помощник")
-            val recent=d.entries.filter { !it.hidden && it.date>=startOf("Месяц") }
-            val income=recent.filter { it.kind=="IN" }.sumOf { it.amount }
-            val expense=recent.filter { it.kind=="OUT" }.sumOf { it.amount }-recent.filter { it.kind=="REFUND" }.sumOf { it.amount }
-            Text(if(recent.isEmpty()) "Для прогноза нужны операции за текущий месяц." else if(expense>income)
-                "Расходы месяца превышают доходы. Проверьте крупнейшие категории." else "Доходы месяца покрывают учтённые расходы.",
-                color=muted,fontSize=15.sp)
         }
     }
 }
