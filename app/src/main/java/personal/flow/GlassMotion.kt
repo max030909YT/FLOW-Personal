@@ -3,7 +3,7 @@ package personal.flow
 import androidx.compose.runtime.*
 import kotlin.math.*
 
-internal class GlassMotion(cols: Int, rows: Int) {
+internal class GlassMotion(cols: Int, rows: Int, private val count:Int=3) {
     val field=GlassHeightField(cols,rows)
     var revision by mutableIntStateOf(0)
         private set
@@ -45,8 +45,8 @@ internal class GlassMotion(cols: Int, rows: Int) {
         if(w<=0 || h<=0) return
         val changed=width!=w || height!=h
         width=w; height=h; enabled=animate
-        rx=min(51f,w/3*.46f); ry=min(h*.485f,rx/1.62f)
-        selected=index.coerceIn(0,2)
+        rx=min(if(count==3) 51f else w/count*.49f,w/count*.47f); ry=min(h*.485f,rx/1.62f)
+        selected=index.coerceIn(0,count-1)
         if(changed || !enabled) {
             targetX=wellX(selected); targetY=h/2
             followX=targetX; followY=targetY
@@ -56,12 +56,12 @@ internal class GlassMotion(cols: Int, rows: Int) {
             impact=0f; pressed=false; field.clear(); revision++; active=false
         } else select(selected)
     }
-    fun wellX(index: Int) = width*(index.coerceIn(0,2)+.5f)/3f
-    fun indexAt(px: Float) = if(width<=0) selected else (px*3/width).toInt().coerceIn(0,2)
+    fun wellX(index: Int) = width*(index.coerceIn(0,count-1)+.5f)/count
+    fun indexAt(px: Float) = if(width<=0) selected else (px*count/width).toInt().coerceIn(0,count-1)
     private fun boundX(v: Float) = v.coerceIn(rx.coerceAtMost(width/2),max(rx.coerceAtMost(width/2),width-rx))
     private fun boundY(v: Float) = v.coerceIn(ry.coerceAtMost(height/2),max(ry.coerceAtMost(height/2),height-ry))
     fun select(index: Int) {
-        selected=index.coerceIn(0,2)
+        selected=index.coerceIn(0,count-1)
         if(width<=0 || pressed) return
         targetX=wellX(selected); targetY=height/2
         if(!enabled) { followX=targetX; followY=targetY; x=targetX; y=targetY; vx=0f; vy=0f; resetFlow() }
@@ -81,7 +81,7 @@ internal class GlassMotion(cols: Int, rows: Int) {
         if(!enabled) { followX=targetX; followY=targetY; x=targetX; y=targetY; vx=0f; vy=0f; resetFlow() } else active=true
     }
     fun release(index: Int) {
-        pressed=false; pressureTarget=0f; selected=index.coerceIn(0,2)
+        pressed=false; pressureTarget=0f; selected=index.coerceIn(0,count-1)
         targetX=wellX(selected); targetY=height/2
         if(!enabled) {
             followX=targetX; followY=targetY; x=targetX; y=targetY; vx=0f; vy=0f; pressure=0f; pressureVelocity=0f
@@ -129,7 +129,7 @@ internal class GlassMotion(cols: Int, rows: Int) {
             }
             // Detect overlap with the elliptical stationary glass inlays.
             val nearest=indexAt(x)
-            val wellRx=min(20f,width/3f*.20f)
+            val wellRx=min(20f,width/count*.20f)
             val wellRy=min(12f,height*.20f)
             val dx=(x-wellX(nearest))/(rx+wellRx).coerceAtLeast(.01f)
             val dy=(y-height/2)/(ry+wellRy).coerceAtLeast(.01f)
