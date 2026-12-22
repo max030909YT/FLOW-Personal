@@ -1,0 +1,30 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+android {
+    namespace = "personal.flow"
+    compileSdk = 35
+    defaultConfig {
+        applicationId = "personal.flow"
+        minSdk = 34
+        targetSdk = 35
+        versionCode = 11
+        versionName = "0.5.6"
+    }
+    buildFeatures { compose = true }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+}
+dependencies {
+    implementation("androidx.activity:activity-compose:1.8.2")
+    implementation("androidx.compose.ui:ui:1.10.4")
+    implementation("androidx.compose.foundation:foundation:1.10.4")
+    implementation("androidx.compose.material3:material3:1.4.0")
+    testImplementation("junit:junit:4.13.2")
+}
+
