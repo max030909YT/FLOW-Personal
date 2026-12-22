@@ -189,17 +189,30 @@ private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDef
                     val dt=(points.last().time-t0).coerceAtLeast(1)
                     fun pos(v: ChartPoint) = Offset((w*(v.time-t0).toDouble()/dt).toFloat().coerceIn(0f,w),
                         (h*.88-(v.value-low)/span*h*.76).toFloat())
+                    // Monotone cubic interpolation, with level tangents at turning points.
+                    val xy=points.map(::pos)
+                    fun slope(i:Int):Float {
+                        val dx=xy[i+1].x-xy[i].x
+                        return if(dx<=0f) 0f else (xy[i+1].y-xy[i].y)/dx
+                    }
+                    fun tangent(i:Int):Float {
+                        if(i==0 || i==xy.lastIndex) return 0f
+                        val left=slope(i-1)
+                        val right=slope(i)
+                        return if(left*right<=0f) 0f else 2f*left*right/(left+right)
+                    }
+                    val curve=Path()
+                    val stroke=Stroke(2.dp.toPx(),cap=StrokeCap.Round)
                     var lineColor=neutral
-                    points.zipWithNext().forEach { (a,b) ->
-                        val from=pos(a)
-                        val to=pos(b)
-                        val corner=Offset(to.x,from.y)
-                        // Balances stay constant between transactions.
-                        drawLine(lineColor,from,corner,2.dp.toPx(),cap=StrokeCap.Round)
-                        if(a.value!=b.value) {
-                            lineColor=if(b.value>a.value) Color(0xFF50D48A) else Color(0xFFFF625B)
-                            drawLine(lineColor,corner,to,2.dp.toPx(),cap=StrokeCap.Round)
-                        }
+                    for(i in 0 until xy.lastIndex) {
+                        val p=xy[i]
+                        val q=xy[i+1]
+                        val dx=(q.x-p.x)/3f
+                        if(q.y!=p.y) lineColor=if(q.y<p.y) Color(0xFF50D48A) else Color(0xFFFF625B)
+                        curve.reset()
+                        curve.moveTo(p.x,p.y)
+                        curve.cubicTo(p.x+dx,p.y+dx*tangent(i),q.x-dx,q.y-dx*tangent(i+1),q.x,q.y)
+                        drawPath(curve,lineColor,style=stroke)
                     }
                     drawCircle(neutral,3.dp.toPx(),pos(points.last()))
                 }
