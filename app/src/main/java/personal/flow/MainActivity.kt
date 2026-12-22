@@ -22,7 +22,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -67,9 +66,9 @@ fun dateValue(s: String): Long? = try {
     LocalDate.parse(s,DateTimeFormatter.ofPattern("dd.MM.yyyy")).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 } catch (_: Exception) { null }
 fun today() = dateText(System.currentTimeMillis())
-private val bg = Color(0xFF0D0E10)
-private val panel = Color(0xFF151619)
-private val surface = Color(0xFF202226)
+private val bg = Color(0xFF090A0C)
+private val panel = Color(0xFF17181B)
+private val surface = Color(0xFF25262A)
 private var isLight = false
 internal val muted get() = if(isLight) Color(0xFF575A61) else Color(0xFFA3A6AD)
 internal val pageColor get() = if(isLight) Color(0xFFF2F3F4) else bg
@@ -107,12 +106,12 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
         dismissButton={ TextButton(onClick=close) { Text("Отмена") } })
 }
 @Composable fun CardBox(modifier: Modifier = Modifier, content: @Composable ColumnScope.()->Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cardColor)
-        .border(1.dp,muted.copy(alpha=.12f),RoundedCornerShape(20.dp))
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(cardColor)
+        .border(.5.dp,muted.copy(alpha=.10f),RoundedCornerShape(26.dp))
         .padding(16.dp), verticalArrangement=Arrangement.spacedBy(10.dp), content=content)
 }
 @Composable fun Label(s: String) { Text(s,color=muted,fontSize=14.sp,fontWeight=FontWeight.Medium) }
-@Composable fun Heading(s: String) { Text(s,color=textColor,fontSize=20.sp,fontWeight=FontWeight.SemiBold) }
+@Composable fun Heading(s: String) { Text(s,color=textColor,fontSize=19.sp,letterSpacing=(-.4).sp,fontWeight=FontWeight.SemiBold) }
 @Composable fun FlowChip(selected: Boolean, click: ()->Unit, label: String, compact: Boolean = false) {
     val shape=RoundedCornerShape(50)
     Box(Modifier.clip(shape).background(if(selected) subColor else Color.Transparent)
@@ -197,7 +196,12 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
         }
     }
     MaterialTheme(colorScheme=colors) {
-        Surface(Modifier.fillMaxSize(),color=pageColor) {
+        Surface(
+            modifier = Modifier.fillMaxSize()
+                .background(bg)
+                .windowInsetsPadding(WindowInsets.systemBars.union(WindowInsets.displayCutout)),
+            color = pageColor
+        ) {
             if(d.name.isBlank()) Onboarding { name,age,currency,accounts ->
                 change { it.copy(name=name,age=age,currency=currency,accounts=accounts+Account(name="Наличные",opening=0),mainAccount=accounts.firstOrNull()?.id ?: "") }
                 info="Добро пожаловать! В разделе «Финансы» доступны счета, операции и планы. Подключите уведомления в профиле. Баланс рассчитывается по полученным операциям."
@@ -210,7 +214,7 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
                         screenBackdrop.record { this@drawWithContent.drawContent() }
                         drawLayer(screenBackdrop)
                     }
-                    .background(Brush.verticalGradient(listOf(if(d.light) pageColor else Color(0xFF15161A),pageColor)))) {
+                    .background(pageColor)) {
                 ScreenTopBar(if(nested) section else tab,if(nested) goBack else null,d.hideAmounts) {
                     change { it.copy(hideAmounts=!it.hideAmounts) }
                 }

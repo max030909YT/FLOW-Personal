@@ -87,28 +87,21 @@ import java.util.Locale
             Box(Modifier.size(40.dp),contentAlignment=Alignment.Center) { FlowMark(textColor) }
         }
         Spacer(Modifier.width(8.dp))
-        Text(title,Modifier.weight(1f),fontSize=28.sp,fontWeight=FontWeight.SemiBold,color=textColor)
+        Text(if(title=="Финансы") "FLOW" else title,Modifier.weight(1f),letterSpacing=if(title=="Финансы") 2.sp else (-.5).sp,fontSize=if(title=="Финансы") 18.sp else 25.sp,fontWeight=FontWeight.SemiBold,color=textColor)
         VisibilityButton(hidden,muted,toggleHidden)
     }
 }
 
-@Composable fun DestinationGrid(open: (String)->Unit) {
-    val names=listOf("Счета","Операции","Аналитика","Планы")
-    val scale=LocalDensity.current.fontScale
+@Composable fun DestinationGrid(d:FlowData,open: (String)->Unit) {
+    val large=LocalDensity.current.fontScale>1.15f
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val columns=if(maxWidth>=600.dp && scale<1.3f) 4 else 2
-        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            names.chunked(columns).forEach { row ->
-                Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                    row.forEach { name ->
-                        val shape=RoundedCornerShape(18.dp)
-                        Row(Modifier.weight(1f).heightIn(min=56.dp).clip(shape).background(cardColor)
-                            .border(1.dp,muted.copy(alpha=.12f),shape).clickable(role=Role.Button) { open(name) }
-                            .padding(horizontal=12.dp,vertical=10.dp),verticalAlignment=Alignment.CenterVertically,
-                            horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                            FlowSymbol(name,textColor.copy(alpha=.86f))
-                            Text(name,Modifier.weight(1f),fontSize=15.sp,fontWeight=FontWeight.Medium,color=textColor)
-                        }
+        val columns=if(large || maxWidth<324.dp) 2 else 4
+        Column(verticalArrangement=Arrangement.spacedBy(14.dp)) {
+            listOf("Счета","Операции","Аналитика","Планы").chunked(columns).forEach { group ->
+                Row(Modifier.fillMaxWidth()) {
+                    group.forEach { name ->
+                        GlassShortcut(name,d,Modifier.weight(1f)) { open(name) }
+
                     }
                 }
             }
@@ -116,6 +109,42 @@ import java.util.Locale
     }
 }
 
+@Composable fun BalanceHero(d:FlowData,free:Long,open:(String)->Unit) {
+    val ink=textColor
+    val shape=RoundedCornerShape(30.dp)
+    Box(Modifier.fillMaxWidth().clip(shape).background(androidx.compose.ui.graphics.Brush.linearGradient(
+        if(d.light) listOf(Color.White,Color(0xFFE0E3E9)) else listOf(Color(0xFF292B30),Color(0xFF121315))))
+        .border(.7.dp,ink.copy(alpha=.12f),shape)) {
+        Canvas(Modifier.matchParentSize()) {
+            val w=size.width
+            val h=size.height
+            repeat(38) { i ->
+                val t=i/37f
+                val wave=Path().apply {
+                    moveTo(w*.22f,h*(1.18f+t*.3f))
+                    cubicTo(w*.78f,h*(.78f-t*.32f),w*.74f,h*(1.07f-t*.95f),w*1.1f,h*(.18f+t*.54f))
+                }
+                drawPath(wave,ink.copy(alpha=.035f+.155f*t*t),style=Stroke(.65.dp.toPx()))
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(20.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+            Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clickable(role=Role.Button){open("Счета")},
+                verticalAlignment=Alignment.CenterVertically) {
+                Text("Расчётный баланс",Modifier.weight(1f),fontSize=15.sp,color=ink.copy(alpha=.8f))
+                FlowSymbol("Далее",ink,Modifier.size(17.dp))
+            }
+            val value=display(d,total(d))
+            Text(value,fontSize=when { value.length>15 -> 24.sp; value.length>10 -> 31.sp; else -> 40.sp },
+                lineHeight=46.sp,letterSpacing=(-1).sp,fontWeight=FontWeight.SemiBold,color=ink)
+            Spacer(Modifier.height(9.dp))
+            Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable(role=Role.Button){open("Планы")}
+                .background(cardColor.copy(alpha=.80f)).padding(horizontal=13.dp,vertical=9.dp)) {
+                Text("Свободно на 30 дней",fontSize=12.sp,lineHeight=16.sp,color=muted)
+                Text(display(d,free),fontSize=17.sp,fontWeight=FontWeight.Medium,color=ink)
+            }
+        }
+    }
+}
 private data class ChartPoint(val time: Long, val value: Long)
 private fun balancePoints(d: FlowData, since: Long, account: Account?): List<ChartPoint> {
     val accounts=if(account==null) d.accounts else listOf(account)
@@ -144,27 +173,40 @@ private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDef
         Box(Modifier.fillMaxWidth().height(116.dp).semantics { contentDescription=summary },contentAlignment=Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val w=size.width; val h=size.height
-                for(i in 1..3) drawLine(neutral.copy(alpha=.14f),Offset(0f,h*i/4),Offset(w,h*i/4),1.dp.toPx())
+                for(i in 1..3) drawLine(neutral.copy(alpha=.08f),Offset(0f,h*i/4),Offset(w,h*i/4),1.dp.toPx())
                 if(changed && !d.hideAmounts) {
                     val low=points.minOf { it.value }.toDouble()
                     val span=(points.maxOf { it.value }.toDouble()-low).coerceAtLeast(1.0)
                     val t0=points.first().time
                     val dt=(points.last().time-t0).coerceAtLeast(1)
-                    fun pos(v: ChartPoint) = Offset((w*(v.time-t0).toDouble()/dt).toFloat().coerceIn(0f,w),
+                    fun pos(v: ChartPoint) = Offset(((w-3.8.dp.toPx())*(v.time-t0).toDouble()/dt).toFloat().coerceIn(0f,w),
                         (h*.88-(v.value-low)/span*h*.76).toFloat())
-                    var lineColor=neutral
-                    points.zipWithNext().forEach { (a,b) ->
-                        val from=pos(a)
-                        val to=pos(b)
-                        val corner=Offset(to.x,from.y)
-                        // Balances stay constant between transactions.
-                        drawLine(lineColor,from,corner,2.dp.toPx(),cap=StrokeCap.Round)
-                        if(a.value!=b.value) {
-                            lineColor=if(b.value>a.value) Color(0xFF50D48A) else Color(0xFFFF625B)
-                            drawLine(lineColor,corner,to,2.dp.toPx(),cap=StrokeCap.Round)
-                        }
+                    // Monotone cubic interpolation, with level tangents at turning points.
+                    val xy=points.map(::pos)
+                    fun slope(i:Int):Float {
+                        val dx=xy[i+1].x-xy[i].x
+                        return if(dx<=0f) 0f else (xy[i+1].y-xy[i].y)/dx
                     }
-                    drawCircle(neutral,3.dp.toPx(),pos(points.last()))
+                    fun tangent(i:Int):Float {
+                        if(i==0 || i==xy.lastIndex) return 0f
+                        val left=slope(i-1)
+                        val right=slope(i)
+                        return if(left*right<=0f) 0f else 2f*left*right/(left+right)
+                    }
+                    val curve=Path()
+                    val stroke=Stroke(3.4.dp.toPx(),cap=StrokeCap.Round)
+                    var lineColor=neutral
+                    for(i in 0 until xy.lastIndex) {
+                        val p=xy[i]
+                        val q=xy[i+1]
+                        val dx=(q.x-p.x)/3f
+                        if(q.y!=p.y) lineColor=if(q.y<p.y) (if(d.light) Color(0xFF00834B) else Color(0xFF00ED83)) else (if(d.light) Color(0xFFD41937) else Color(0xFFFF304D))
+                        curve.reset()
+                        curve.moveTo(p.x,p.y)
+                        curve.cubicTo(p.x+dx,p.y+dx*tangent(i),q.x-dx,q.y-dx*tangent(i+1),q.x,q.y)
+                        drawPath(curve,lineColor,style=stroke)
+                    }
+                    drawCircle(lineColor,3.8.dp.toPx(),pos(points.last()).copy(x=w-3.8.dp.toPx()))
                 }
             }
             if(!changed || d.hideAmounts) Text(if(d.hideAmounts) "Суммы скрыты" else "Нет изменений за период",
@@ -176,3 +218,4 @@ private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDef
         }
     }
 }
+

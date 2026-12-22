@@ -108,49 +108,18 @@ fun chartValues(d: FlowData, since: Long, account: Account? = null): List<Long> 
     return if(result.size>150) result.takeLast(150) else result
 }
 fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else money(n,d.currency)
-@Composable fun PeriodPicker(period: String,set: (String)->Unit) {
-    val scale=LocalDensity.current.fontScale
-    if(scale>1.3f) {
-        Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            listOf("День","Неделя","Месяц","Год").forEach { FlowChip(period==it,{set(it)},it) }
-        }
-        return
-    }
-    val shape=RoundedCornerShape(18.dp)
-    Row(Modifier.fillMaxWidth().clip(shape).background(subColor).padding(4.dp)) {
-        listOf("День","Неделя","Месяц","Год").forEach { p ->
-            Box(Modifier.weight(1f).heightIn(min=44.dp).clip(RoundedCornerShape(14.dp))
-                .background(if(period==p) cardColor else Color.Transparent)
-                .selectable(selected=period==p,role=Role.RadioButton,onClick={ set(p) })
-                .padding(horizontal=3.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
-                Text(p,color=if(period==p) textColor else muted,fontSize=14.sp,
-                    fontWeight=if(period==p) FontWeight.SemiBold else FontWeight.Medium)
-            }
-        }
-    }
-}
 @Composable fun Overview(d: FlowData,period: String,setPeriod: (String)->Unit,open: (String)->Unit,profile: ()->Unit) {
     val upcoming=d.recurring.filter { !it.income && !it.paused && it.next >= startOf("День") && it.next < System.currentTimeMillis()+30L*86400000 }
     val free=total(d)-reserved(d)-upcoming.sumOf { it.amount }
     val recent=d.entries.filter { !it.hidden }.sortedByDescending { it.date }.take(if(d.compact) 1 else 3)
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(horizontal=20.dp,vertical=8.dp),
         verticalArrangement=Arrangement.spacedBy(20.dp)) {
-        Column(verticalArrangement=Arrangement.spacedBy(8.dp)) {
-            Text("Общий баланс",color=muted,fontSize=15.sp,fontWeight=FontWeight.Medium)
-            Text(display(d,total(d)),fontSize=40.sp,fontWeight=FontWeight.Medium,color=textColor,letterSpacing=(-1).sp)
-            TextButton(onClick={open("Счета")},contentPadding=PaddingValues(horizontal=0.dp,vertical=4.dp)) {
-                Text("Расчётный · ${d.accounts.size} сч.",color=muted,fontSize=14.sp)
-                Spacer(Modifier.width(4.dp)); FlowSymbol("Далее",muted,Modifier.size(16.dp))
-            }
+        BalanceHero(d,free,open)
+        DestinationGrid(d,open)
+        ChartGlass(d) {
+            Heading("Динамика баланса")
+            PeriodPicker(d,period,setPeriod)
             BalanceChart(d,period)
-            PeriodPicker(period,setPeriod)
-        }
-        DestinationGrid(open)
-        CardBox {
-            Text("Свободные средства",fontSize=16.sp,fontWeight=FontWeight.Medium,color=textColor)
-            Text(display(d,free),fontSize=26.sp,fontWeight=FontWeight.Medium,color=textColor)
-            Text("После резерва и платежей на 30 дней",color=muted,fontSize=14.sp)
-            TextButton(onClick={open("Планы")},contentPadding=PaddingValues(horizontal=0.dp,vertical=4.dp)) { Text("Бюджеты и платежи  ›") }
         }
         Column(verticalArrangement=Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
@@ -181,7 +150,7 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
             }
         } else {
             TextButton(onClick={select("")}) { Text("‹  Все счета") }
-            CardBox {
+            ChartGlass(d) {
                 Label(a.name)
                 Text(display(d,balance(a,d.entries)),fontSize=30.sp)
                 BalanceChart(d,"Месяц",a)
@@ -200,7 +169,7 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
     val base=Modifier.fillMaxWidth().background(cardColor,RoundedCornerShape(16.dp))
     Row((if(click!=null) base.clickable(onClick=click) else base).padding(12.dp),
         verticalAlignment=Alignment.CenterVertically) {
-        Box(Modifier.size(40.dp).background(subColor,RoundedCornerShape(14.dp)),contentAlignment=Alignment.Center) {
+        Box(Modifier.size(40.dp).background(subColor,RoundedCornerShape(50)),contentAlignment=Alignment.Center) {
             Text(when(e.kind) { "IN","REFUND" -> "↓"; "TRANSFER" -> "↔"; else -> "↑" },fontSize=20.sp,color=textColor)
         }
         Spacer(Modifier.width(12.dp))
@@ -245,7 +214,7 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
                 Selector("Сумма",range,listOf("Любая сумма","До 1 000","От 1 000")) { range=it }
             }
         }
-        if(entries.isEmpty()) item { Text("Операций пока нет. Подключите банковские уведомления в профиле.",color=Color.Gray) }
+        if(entries.isEmpty()) item { Text("Операций пока нет. Подключите банковские уведомления в профиле.",color=muted) }
         entries.groupBy { dateText(it.date) }.forEach { (day,list) ->
             item { Label(day) }
             items(list,key={it.id}) { e -> EntryRow(d,e) { edit(e) } }
@@ -260,8 +229,8 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
     val expense=entries.filter { it.kind=="OUT" || it.kind=="HOLD" }.sumOf { it.amount }-entries.filter { it.kind=="REFUND" }.sumOf { it.amount }
     val groups=entries.filter { it.kind=="OUT" || it.kind=="HOLD" }.groupBy { it.category }.mapValues { it.value.sumOf { e -> e.amount } }.toList().sortedByDescending { it.second }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-        PeriodPicker(period,setPeriod)
-        CardBox {
+        PeriodPicker(d,period,setPeriod)
+        ChartGlass(d) {
             Label("ФИНАНСОВЫЙ РЕЗУЛЬТАТ")
             Text(display(d,income-expense),fontSize=28.sp)
             Text("Доходы  ·  "+display(d,income))
@@ -270,7 +239,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
         }
         CardBox {
             Heading("Расходы по категориям")
-            if(groups.isEmpty()) Text("Нет данных",color=Color.Gray)
+            if(groups.isEmpty()) Text("Нет данных",color=muted)
             groups.forEach { (cat,n) ->
                 Text(cat+"  ·  "+display(d,n))
                 if(!d.hideAmounts) LinearProgressIndicator(progress={ (n.toFloat()/(groups.firstOrNull()?.second ?: 1L).coerceAtLeast(1)).coerceIn(0f,1f) },
@@ -282,7 +251,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
             val days=LocalDate.now().dayOfMonth.toLong()
             val month=d.entries.filter { !it.hidden && it.date>=startOf("Месяц") && it.kind=="OUT" }.sumOf { it.amount }
             listOf(7,30,90).forEach { Text("$it дн.  ·  "+display(d,month/days*it)) }
-            Text("Оценка по среднему расходу текущего месяца.",color=Color.Gray,fontSize=12.sp)
+            Text("Оценка по среднему расходу текущего месяца.",color=muted,fontSize=12.sp)
         }
         CardBox {
             Heading("Финансовый помощник")
@@ -318,20 +287,21 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
                 TextButton(onClick={toggle(r)}) { Text(if(r.paused) "Возобновить в плане" else "Пауза в плане") }
             }
         }
-        Text("Пауза меняет только план в FLOW.",color=Color.Gray,fontSize=12.sp)
+        Text("Пауза меняет только план в FLOW.",color=muted,fontSize=12.sp)
     }
 }
 @Composable fun GoalsView(d: FlowData,add: ()->Unit,contribute: (Goal)->Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-        Heading("Цели накоплений")
-        Text("Взносы учитываются внутри FLOW и не переводят деньги.",color=Color.Gray)
+        Label("Всего накоплено")
+        Text(display(d,d.goals.sumOf { it.saved }),fontSize=34.sp,lineHeight=40.sp,fontWeight=FontWeight.SemiBold,letterSpacing=(-1).sp)
+        Text("Взносы учитываются внутри FLOW и не переводят деньги.",color=muted)
         Button(onClick=add) { Text("Новая цель") }
         d.goals.forEach { g ->
             CardBox {
                 Heading(g.name)
                 Text(display(d,g.saved)+" / "+display(d,g.target))
                 if(!d.hideAmounts) LinearProgressIndicator(progress={ (g.saved.toFloat()/g.target).coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth())
-                if(g.due>0) Text("До "+dateText(g.due),color=Color.Gray)
+                if(g.due>0) Text("До "+dateText(g.due),color=muted)
                 TextButton(onClick={contribute(g)}) { Text("Учесть взнос") }
             }
         }
@@ -341,7 +311,12 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
     reserve: ()->Unit,category: ()->Unit,rule: ()->Unit,privacy: ()->Unit,addBank: ()->Unit,exportExcel: ()->Unit,
     glassSettings: ()->Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-        CardBox { Heading(d.name); Text("${d.age} · ${d.currency}") }
+        Row(Modifier.padding(8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+            Box(Modifier.size(64.dp).background(textColor,RoundedCornerShape(50)),contentAlignment=Alignment.Center) {
+                Text(d.name.take(1).uppercase(),fontSize=26.sp,color=pageColor)
+            }
+            Column { Heading(d.name); Label("Личный профиль · "+d.currency) }
+        }
         CardBox {
             Heading("Подключение")
             Text("Для учёта разрешите FLOW читать системные уведомления выбранных банков.",color=muted,fontSize=15.sp)
@@ -388,4 +363,5 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
         FlowSymbol("Далее",muted,Modifier.size(20.dp))
     }
 }
+
 
