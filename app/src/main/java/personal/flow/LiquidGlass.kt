@@ -55,7 +55,7 @@ import kotlin.math.*
 
 private val mainTabs=listOf("Финансы","Накопления","Профиль")
 
-@Composable private fun motionEnabled(): Boolean {
+@Composable internal fun motionEnabled(): Boolean {
     val resolver=LocalContext.current.contentResolver
     fun read() = runCatching {
         Settings.Global.getFloat(resolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0f
@@ -74,7 +74,7 @@ private val mainTabs=listOf("Финансы","Накопления","Профи�
     return enabled
 }
 
-@Composable private fun effectiveQuality(settings: GlassSettings): GlassQuality {
+@Composable internal fun effectiveQuality(settings: GlassSettings): GlassQuality {
     val context=LocalContext.current
     val power=context.getSystemService(PowerManager::class.java)
     val lowRam=remember(context) { context.getSystemService(ActivityManager::class.java).isLowRamDevice }

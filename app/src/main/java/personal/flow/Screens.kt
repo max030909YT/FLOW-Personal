@@ -115,7 +115,7 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(horizontal=20.dp,vertical=8.dp),
         verticalArrangement=Arrangement.spacedBy(20.dp)) {
         BalanceHero(d,free,open)
-        DestinationGrid(open)
+        DestinationGrid(d,open)
         ChartGlass(d) {
             Heading("Динамика баланса")
             PeriodPicker(d,period,setPeriod)

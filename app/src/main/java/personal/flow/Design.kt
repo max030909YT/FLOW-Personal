@@ -92,7 +92,7 @@ import java.util.Locale
     }
 }
 
-@Composable fun DestinationGrid(open: (String)->Unit) {
+@Composable fun DestinationGrid(d:FlowData,open: (String)->Unit) {
     val large=LocalDensity.current.fontScale>1.15f
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val columns=if(large || maxWidth<324.dp) 2 else 4
@@ -100,16 +100,8 @@ import java.util.Locale
             listOf("Счета","Операции","Аналитика","Планы").chunked(columns).forEach { group ->
                 Row(Modifier.fillMaxWidth()) {
                     group.forEach { name ->
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(20.dp))
-                            .clickable(role=Role.Button) { open(name) }.padding(vertical=4.dp),
-                            horizontalAlignment=Alignment.CenterHorizontally,
-                            verticalArrangement=Arrangement.spacedBy(7.dp)) {
-                            Box(Modifier.size(50.dp).background(cardColor,RoundedCornerShape(50))
-                                .border(.5.dp,muted.copy(alpha=.17f),RoundedCornerShape(50)),contentAlignment=Alignment.Center) {
-                                FlowSymbol(name,textColor,Modifier.size(23.dp))
-                            }
-                            Text(name,fontSize=13.sp,lineHeight=17.sp,color=textColor)
-                        }
+                        GlassShortcut(name,d,Modifier.weight(1f)) { open(name) }
+
                     }
                 }
             }

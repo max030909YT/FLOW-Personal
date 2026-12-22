@@ -45,7 +45,7 @@ internal class GlassMotion(cols: Int, rows: Int, private val count:Int=3) {
         if(w<=0 || h<=0) return
         val changed=width!=w || height!=h
         width=w; height=h; enabled=animate
-        rx=min(if(count==3) 51f else w/count*.49f,w/count*.47f); ry=min(h*.485f,rx/1.62f)
+        rx=min(if(count==3) 51f else w/count*.49f,w/count*.47f); ry=if(count==1) rx else min(h*.485f,rx/1.62f)
         selected=index.coerceIn(0,count-1)
         if(changed || !enabled) {
             targetX=wellX(selected); targetY=h/2

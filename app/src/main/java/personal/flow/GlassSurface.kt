@@ -24,6 +24,7 @@ uniform float2 center;
 uniform float2 radii;
 uniform float2 velocity;
 uniform float depth;
+uniform float contactLight;
 uniform float contactStrength;
 uniform float lightMode;
 uniform float alphaGlass;
@@ -199,6 +200,7 @@ half4 main(float2 p) {
     glass*=1.0-contactShade;
     glass=mix(glass,float3(1.0),clamp(fresnel*0.25+shine+strip+internalStrip+edgeLight,0.0,0.88));
     // Alpha compositing is internal to the drop. The result remains opaque.
+    glass=mix(glass,float3(1.0),contactLight*(1.0-lightMode)*0.20);
     float3 composed=alphaGlass*glass+(1.0-alphaGlass)*background;
     return half4(composed*coverage+shadowTint*shadow,coverage+shadow);
 }
@@ -226,7 +228,7 @@ internal class GlassSurface(private val cols: Int, private val rows: Int) {
     }
 
     fun effect(size: Size, motion: GlassMotion, settings: GlassSettings, density: Float,
-               light: Boolean, quality: GlassQuality): androidx.compose.ui.graphics.RenderEffect? {
+               light: Boolean, quality: GlassQuality, touch:Float=0f, tilt:Offset=Offset.Zero): androidx.compose.ui.graphics.RenderEffect? {
         val s=shader ?: return null
         if(size.width<=0 || size.height<=0) return null
         if(revision!=motion.revision) {
@@ -245,7 +247,8 @@ internal class GlassSurface(private val cols: Int, private val rows: Int) {
         s.setFloatUniform("cornerRadius",GLASS_CORNER_RADIUS_DP*density)
         s.setFloatUniform("center",motion.x*density,motion.y*density)
         s.setFloatUniform("radii",lens.width,lens.height)
-        s.setFloatUniform("velocity",motion.flowX,motion.flowY)
+        s.setFloatUniform("velocity",motion.flowX+tilt.x,motion.flowY+tilt.y)
+        s.setFloatUniform("contactLight",touch)
         s.setFloatUniform("depth",settings[GlassParameter.DEPTH])
         s.setFloatUniform("contactStrength",settings[GlassParameter.CONTACT])
         s.setFloatUniform("lightMode",if(light) 1f else 0f)
