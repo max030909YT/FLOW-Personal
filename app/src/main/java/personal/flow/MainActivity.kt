@@ -11,10 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -28,7 +25,6 @@ import androidx.compose.ui.graphics.rememberGraphicsLayer
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.time.Instant
@@ -98,33 +94,10 @@ private fun kindName(k: String) = mapOf("IN" to "Доход","OUT" to "Расх�
 
 data class Field(val label: String, val initial: String = "", val options: List<String> = emptyList(), val number: Boolean = false)
 data class Form(val title: String, val fields: List<Field>, val save: (List<String>)->String?)
-@Composable fun FormDialog(form: Form, close: ()->Unit) {
-    val values = remember(form) { mutableStateListOf(*form.fields.map { it.initial }.toTypedArray()) }
-    var error by remember(form) { mutableStateOf<String?>(null) }
-    AlertDialog(onDismissRequest=close, containerColor=cardColor, title={ Text(form.title,color=textColor) },
-        text={ Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement=Arrangement.spacedBy(12.dp)) {
-            form.fields.forEachIndexed { i, f ->
-                if(f.options.isNotEmpty()) {
-                    var expanded by remember { mutableStateOf(false) }
-                    Box {
-                        OutlinedButton(onClick={ expanded=true }, modifier=Modifier.fillMaxWidth()) { Text("${f.label}  ·  ${values[i]}",color=textColor) }
-                        DropdownMenu(expanded=expanded,onDismissRequest={ expanded=false }) {
-                            f.options.forEach { option -> DropdownMenuItem(text={ Text(option) }, onClick={ values[i]=option; expanded=false }) }
-                        }
-                    }
-                } else OutlinedTextField(value=values[i],onValueChange={ values[i]=it },label={ Text(f.label) },
-                    singleLine=true, modifier=Modifier.fillMaxWidth(),
-                    keyboardOptions=KeyboardOptions(keyboardType=if(f.number) KeyboardType.Decimal else KeyboardType.Text))
-            }
-            error?.let { Text(it,color=textColor,fontSize=13.sp) }
-        }},
-        confirmButton={ TextButton(onClick={ val e=form.save(values.toList()); if(e==null) close() else error=e }) { Text("Сохранить") } },
-        dismissButton={ TextButton(onClick=close) { Text("Отмена") } })
-}
 @Composable fun CardBox(modifier: Modifier = Modifier, content: @Composable ColumnScope.()->Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(cardColor)
-        .border(.5.dp,muted.copy(alpha=.10f),RoundedCornerShape(26.dp))
-        .padding(16.dp), verticalArrangement=Arrangement.spacedBy(10.dp), content=content)
+    Column(modifier.fillMaxWidth().clip(FlowStyle.card).background(cardColor)
+        .border(.5.dp,muted.copy(alpha=.10f),FlowStyle.card)
+        .padding(FlowStyle.inset), verticalArrangement=Arrangement.spacedBy(10.dp), content=content)
 }
 @Composable fun Label(s: String) { Text(s,color=muted,fontSize=14.sp,fontWeight=FontWeight.Medium) }
 @Composable fun Heading(s: String) { Text(s,color=textColor,fontSize=19.sp,letterSpacing=(-.4).sp,fontWeight=FontWeight.SemiBold) }
@@ -245,7 +218,7 @@ internal fun flowColors(d:FlowData):ColorScheme {
                 ScreenTopBar(if(nested) section else tab,if(nested) goBack else null,d.hideAmounts) {
                     change { it.copy(hideAmounts=!it.hideAmounts) }
                 }
-                Box(Modifier.weight(1f)) {
+                PageEntrance(Triple(tab,section,selectedAccount),Modifier.weight(1f)) {
                     when(tab) {
                         "Финансы" -> Column {
                             when(section) {
@@ -320,7 +293,7 @@ internal fun flowColors(d:FlowData):ColorScheme {
                                 form=Form("Правило категории",listOf(Field("Слово в названии"),Field("Категория",d.categories.first(),d.categories))) { v ->
                                     if(v[0].isBlank()) "Введите слово" else { change { it.copy(rules=it.rules+(v[0].trim() to v[1])) }; null }
                                 }
-                            },{ info="Приложение хранит данные на устройстве. Текущая версия не шифрует базу и не имеет PIN или биометрической блокировки. Используйте тестовые данные." },{
+                            },{ info="Приложение хранит данные на устройстве. Финансовые данные зашифрованы. PIN и биометрию можно настроить в профиле. Экспорт CSV и Excel не зашифрован." },{
                                 val available=banks.filter { bank -> d.accounts.none { it.name==bank } }
                                 if(available.isEmpty()) info="Все поддерживаемые банки уже добавлены."
                                 else form=Form("Добавить банк",listOf(Field("Банк",available.first(),available),Field("Начальный баланс",number=true))) { v ->
@@ -340,7 +313,7 @@ internal fun flowColors(d:FlowData):ColorScheme {
                 }
             }
         }
-        form?.let { FormDialog(it) { form=null } }
+        form?.let { FormSheet(d,it) { form=null } }
         if(glassEditor) GlassSettingsDialog(d.glass,{ glassEditor=false }) { settings ->
             change { it.copy(glass=settings) }; glassEditor=false
         }

@@ -13,7 +13,7 @@ import androidx.compose.ui.unit.dp
 @Composable internal fun PeriodPicker(d:FlowData,period:String,set:(String)->Unit) {
     val periods=listOf("День","Неделя","Месяц","Год")
     BoxWithConstraints(Modifier.fillMaxWidth().selectableGroup()) {
-        val width=maxOf(maxWidth/4,66.dp*LocalDensity.current.fontScale)
+        val width=maxOf(maxWidth/4,59.dp*LocalDensity.current.fontScale)
         val overflow=width*4>maxWidth
         val scroll=rememberScrollState()
         val step=with(LocalDensity.current){width.toPx()}

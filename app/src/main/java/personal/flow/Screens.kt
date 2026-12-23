@@ -148,14 +148,14 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
                 CardBox(Modifier.clickable { select(account.id) }) {
                     Label(if(account.id==d.mainAccount) "ОСНОВНОЙ СЧЁТ" else "СЧЁТ")
                     Text(account.name+"  ›",fontSize=20.sp,fontWeight=FontWeight.Medium)
-                    Text(display(d,balance(account,d.entries)),fontSize=25.sp)
+                    Text(key(account.id) { animatedAmount(d,balance(account,d.entries)) },fontSize=25.sp)
                 }
             }
         } else {
             TextButton(onClick={select("")}) { Text("‹  Все счета") }
             ChartGlass(d) {
                 Label(a.name)
-                Text(display(d,balance(a,d.entries)),fontSize=30.sp)
+                Text(key(a.id) { animatedAmount(d,balance(a,d.entries)) },fontSize=30.sp)
                 BalanceChart(d,"Месяц",a)
                 TextButton(onClick={reconcile(a)}) { Text("Сверить баланс") }
                 if(a.name=="Наличные") TextButton(onClick={cash(a)}) { Text("Пополнить наличными") }
@@ -232,7 +232,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
     val income = comparison.current.income
     val expense = comparison.current.expense
     val groups=entries.filter { it.kind=="OUT" || it.kind=="HOLD" }.groupBy { it.category }.mapValues { it.value.sumOf { e -> e.amount } }.toList().sortedByDescending { it.second }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(FlowStyle.inset),verticalArrangement=Arrangement.spacedBy(FlowStyle.gap)) {
         AdvisorCard(d)
         PeriodPicker(d,period,setPeriod)
         ChartGlass(d) {
@@ -300,7 +300,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
     }
 }
 @Composable internal fun PlansView(d: FlowData,accept:(Subscription)->Unit,addBudget: ()->Unit,addRecurring: ()->Unit,editBudget: (Budget)->Unit,toggle: (Recurring)->Unit) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(FlowStyle.inset),verticalArrangement=Arrangement.spacedBy(FlowStyle.gap)) {
         val plan = MonthlyPlan(d)
         DailyCard(d,plan)
         ChartGlass(d) {
@@ -338,7 +338,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
     }
 }
 @Composable fun GoalsView(d: FlowData,add: ()->Unit,configure:(Goal)->Unit,contribute: (Goal)->Unit) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(FlowStyle.inset),verticalArrangement=Arrangement.spacedBy(FlowStyle.gap)) {
         Label("Всего накоплено")
         Text(display(d,d.goals.sumOf { it.saved }),fontSize=34.sp,lineHeight=40.sp,fontWeight=FontWeight.SemiBold,letterSpacing=(-1).sp)
         Text("Взносы учитываются внутри FLOW и не переводят деньги.",color=muted)
@@ -365,7 +365,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
 @Composable fun ProfileView(d: FlowData,access: ()->Unit,export: ()->Unit,light: ()->Unit,compact: ()->Unit,
     reserve: ()->Unit,category: ()->Unit,rule: ()->Unit,privacy: ()->Unit,addBank: ()->Unit,exportExcel: ()->Unit,
     glassSettings: ()->Unit) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(FlowStyle.inset),verticalArrangement=Arrangement.spacedBy(FlowStyle.gap)) {
         Row(Modifier.padding(8.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
             Box(Modifier.size(64.dp).background(textColor,RoundedCornerShape(50)),contentAlignment=Alignment.Center) {
                 Text(d.name.take(1).uppercase(),fontSize=26.sp,color=pageColor)

@@ -2,6 +2,9 @@ package personal.flow
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.*
+import androidx.compose.ui.input.pointer.pointerInput
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -134,14 +137,14 @@ import java.util.Locale
                 Text("Расчётный баланс",Modifier.weight(1f),fontSize=15.sp,color=ink.copy(alpha=.8f))
                 FlowSymbol("Далее",ink,Modifier.size(17.dp))
             }
-            val value=display(d,total(d))
+            val value=animatedAmount(d,total(d))
             Text(value,fontSize=when { value.length>15 -> 24.sp; value.length>10 -> 31.sp; else -> 40.sp },
                 lineHeight=46.sp,letterSpacing=(-1).sp,fontWeight=FontWeight.SemiBold,color=ink)
             Spacer(Modifier.height(9.dp))
             Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable(role=Role.Button){open("Планы")}
                 .background(cardColor.copy(alpha=.80f)).padding(horizontal=13.dp,vertical=9.dp)) {
                 Text("Свободно на 30 дней",fontSize=12.sp,lineHeight=16.sp,color=muted)
-                Text(display(d,free),fontSize=17.sp,fontWeight=FontWeight.Medium,color=ink)
+                Text(animatedAmount(d,free),fontSize=17.sp,fontWeight=FontWeight.Medium,color=ink)
             }
         }
     }
@@ -165,8 +168,35 @@ private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDef
     .format(DateTimeFormatter.ofPattern("d MMM",Locale.forLanguageTag("ru-RU")))
 
 @Composable fun BalanceChart(d: FlowData, period: String, account: Account? = null) {
-    val points=balancePoints(d,startOf(period),account)
+    val since=startOf(period)
+    val points=balancePoints(d,since,account)
     val changed=points.size>1
+    var focus by remember(points,period,account?.id,d.hideAmounts) { mutableIntStateOf(-1) }
+    var held by remember(points,period,account?.id,d.hideAmounts) { mutableStateOf(false) }
+    val inspect=if(!changed || d.hideAmounts) Modifier else Modifier.pointerInput(points) {
+        awaitEachGesture {
+            val down=awaitFirstDown(false)
+            val width=(size.width-3.8.dp.toPx()).coerceAtLeast(1f)
+            fun select(x:Float) { focus=chartIndex(x,width,points.lastIndex) }
+            held=true
+            select(down.position.x)
+            var horizontal=false
+            while(true) {
+                val c=awaitPointerEvent().changes.firstOrNull { it.id==down.id } ?: break
+                if(c.isConsumed) { focus=-1; break }
+                if(!c.pressed) break
+                val delta=c.position-down.position
+                if(!horizontal && delta.getDistance()>viewConfiguration.touchSlop) {
+                    if(kotlin.math.abs(delta.y)>kotlin.math.abs(delta.x)) { focus=-1; break }
+                    horizontal=true
+                }
+                if(horizontal) { c.consume(); select(c.position.x) }
+            }
+            held=false
+        }
+    }
+
+    LaunchedEffect(focus,held) { if(focus>=0 && !held) { kotlinx.coroutines.delay(2400); focus=-1 } }
     val animate=motionEnabled()
     val segments=key(period,account?.id,points.first().time) {
         animateFloatAsState(points.lastIndex.coerceAtLeast(1).toFloat(),
@@ -176,7 +206,7 @@ private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDef
     val summary=if(d.hideAmounts) "График скрыт" else if(!changed) "Нет изменений баланса за период" else
         "Баланс за период: с ${money(points.first().value,d.currency)} до ${money(points.last().value,d.currency)}"
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.fillMaxWidth().height(116.dp).semantics { contentDescription=summary },contentAlignment=Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(116.dp).then(inspect).semantics { contentDescription=summary },contentAlignment=Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val w=size.width; val h=size.height
                 for(i in 1..3) drawLine(neutral.copy(alpha=.08f),Offset(0f,h*i/4),Offset(w,h*i/4),1.dp.toPx())
@@ -213,15 +243,26 @@ private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDef
                         drawPath(curve,lineColor,style=stroke)
                     }
                     drawCircle(lineColor,3.8.dp.toPx(),xy.last())
+                    xy.getOrNull(focus)?.let { dot ->
+                        drawLine(textColor.copy(alpha=.36f),Offset(dot.x,0f),Offset(dot.x,h),1.dp.toPx())
+                        drawCircle(textColor,5.dp.toPx(),dot)
+                        drawCircle(cardColor,2.5.dp.toPx(),dot)
+                    }
                 }
             }
             if(!changed || d.hideAmounts) Text(if(d.hideAmounts) "Суммы скрыты" else "Нет изменений за период",
                 color=muted,fontSize=13.sp)
         }
         if(!d.hideAmounts) Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween) {
-            Text(shortDate(points.first().time),color=muted,fontSize=13.sp)
-            Text("Сегодня",color=muted,fontSize=13.sp)
+            val point=points.getOrNull(focus)
+            if(point==null) {
+                Text(shortDate(points.first().time),color=muted,fontSize=13.sp)
+                Text("Сегодня",color=muted,fontSize=13.sp)
+            } else {
+                val time=Instant.ofEpochMilli(point.time).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("HH:mm"))
+                Text(if(focus==0) "До операций" else shortDate(point.time)+" · "+time,Modifier.weight(1f),color=muted,fontSize=13.sp)
+                Text(display(d,point.value),color=textColor,fontWeight=FontWeight.SemiBold,fontSize=13.sp)
+            }
         }
     }
 }
-

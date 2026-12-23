@@ -10,8 +10,8 @@ android {
         applicationId = "personal.flow"
         minSdk = 34
         targetSdk = 35
-        versionCode = 25
-        versionName = "0.6.0-preview.6.6"
+        versionCode = 26
+        versionName = "0.6.0-preview.7"
     }
     buildFeatures { compose = true }
     compileOptions {

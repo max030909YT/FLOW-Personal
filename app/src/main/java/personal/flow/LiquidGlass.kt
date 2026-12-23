@@ -106,7 +106,11 @@ private val mainTabs=listOf("Финансы","Накопления","Профи�
     var size by remember { mutableStateOf(IntSize.Zero) }
     val index=tabs.indexOf(selected).coerceAtLeast(0)
     val physicalIndex=if(rtl) tabs.lastIndex-index else index
-    val onSelect by rememberUpdatedState(select)
+    val haptic=androidx.compose.ui.platform.LocalHapticFeedback.current
+    val onSelect by rememberUpdatedState<(String)->Unit>({ next ->
+        if(next!=selected) haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.SegmentTick)
+        select(next)
+    })
     LaunchedEffect(motion,size,density,animate,physicalIndex) {
         if(size.width>0 && size.height>0) {
             motion.resize(size.width/density,size.height/density,physicalIndex,animate)
