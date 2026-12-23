@@ -7,6 +7,7 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -83,12 +84,12 @@ float fieldAt(float2 p) {
 half4 main(float2 p) {
     float3 background=scene(p);
     float2 q=(p-center)/max(radii,float2(1.0));
-    // The stationary outline is a superellipse. Velocity changes this same surface.
+    // A squarer superellipse keeps gently rounded corners while flattening the sides.
     q.x/=1.0+0.12*velocity.x*clamp(q.x,-1.0,1.0);
     float heading=clamp(velocity.x*8.0,-1.0,1.0);
     q.y/=clamp(1.0+0.26*q.x*heading,0.70,1.30);
     float localHeight=fieldAt(p);
-    float exponent=2.45;
+    float exponent=3.6;
     float rr=pow(abs(q.x),exponent)+pow(abs(q.y),exponent);
     float edge=(1.0-pow(max(rr,0.000001),1.0/exponent))*min(radii.x,radii.y)+localHeight*1.5*density;
     float coverage=smoothstep(-1.0*density,1.0*density,edge);
@@ -147,6 +148,7 @@ half4 main(float2 p) {
     float phase=12.5663706*1.38*filmT*cosFilm;
     float3 spectrum=0.5+0.5*cos(float3(phase/610.0,phase/540.0,phase/460.0));
     glass*=1.0-0.42*innerBand;
+    glass=mix(glass,glass*0.60+float3(0.35),rim*0.35);
     glass=mix(glass,glass*0.60+spectrum*0.85,clamp(film*rim,0.0,0.9));
     float2 rimNormal=normalize(N.xy+float2(0.00001));
     float keyEdge=max(dot(rimNormal,normalize(float2(-0.65,-0.85))),0.0);
@@ -178,8 +180,11 @@ internal class GlassSurface(private val cols: Int, private val rows: Int) {
             drawRect(if(light) Color(0xFFE0E2E5) else Color(0xFF101114))
             if(motion.rx>0) {
                 val rx=motion.rx*density; val ry=motion.ry*density
-                drawOval(Brush.verticalGradient(listOf(Color(0xFF51545B),Color(0xFF24262A))),
-                    Offset(motion.x*density-rx,motion.y*density-ry),Size(rx*2,ry*2))
+                val colors=if(light) listOf(Color(0xFFF1F2F4),Color(0xFFD4D7DC))
+                    else listOf(Color(0xFF51545B),Color(0xFF24262A))
+                drawRoundRect(Brush.verticalGradient(colors),
+                    Offset(motion.x*density-rx,motion.y*density-ry),Size(rx*2,ry*2),
+                    CornerRadius(14f*density))
             }
             return@with
         }

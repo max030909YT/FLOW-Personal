@@ -17,9 +17,9 @@ enum class GlassParameter(val label: String, val group: String, val min: Float, 
     FRESNEL("Отражение F₀", "Оптика", 0f, .25f, .04f),
     SPECULAR("Сила блика", "Оптика", 0f, 1f, .48f),
     SHININESS("Резкость блика", "Оптика", 4f, 64f, 22f),
-    FILM("Интерференция", "Оптика", 0f, 1f, .65f),
+    FILM("Интерференция", "Оптика", 0f, 1f, .12f),
     FILM_THICKNESS("Толщина плёнки", "Оптика", 100f, 800f, 360f, "нм"),
-    ABERRATION("Хроматическое смещение", "Оптика", 0f, 2f, .8f, "dp"),
+    ABERRATION("Хроматическое смещение", "Оптика", 0f, 2f, .2f, "dp"),
     MASS("Масса", "Движение", .5f, 3f, 1f),
     SPRING("Жёсткость пружины", "Движение", 60f, 420f, 190f),
     DAMPING("Относительное затухание ζ", "Движение", .35f, 1.6f, .8f),
@@ -39,6 +39,7 @@ data class GlassSettings(val quality: GlassQuality = GlassQuality.AUTO,
     fun with(p: GlassParameter, value: Float) = copy(values=values+(p to value.coerceIn(p.min,p.max)))
     fun json() = JSONObject().apply {
         put("quality",quality.name)
+        put("materialVersion",2)
         GlassParameter.entries.forEach { put(it.name,this@GlassSettings[it].toDouble()) }
     }
     companion object {
@@ -48,6 +49,11 @@ data class GlassSettings(val quality: GlassQuality = GlassQuality.AUTO,
             val values=GlassParameter.entries.associateWith { p ->
                 val v=j.optDouble(p.name,p.default.toDouble()).toFloat()
                 if(v.isFinite()) v.coerceIn(p.min,p.max) else p.default
+            }.toMutableMap()
+            // Existing installations used a much stronger spectral rim.
+            if(j.optInt("materialVersion",1)<2) {
+                if(j.has(GlassParameter.FILM.name)) values[GlassParameter.FILM]=values.getValue(GlassParameter.FILM)*.20f
+                if(j.has(GlassParameter.ABERRATION.name)) values[GlassParameter.ABERRATION]=values.getValue(GlassParameter.ABERRATION)*.25f
             }
             return GlassSettings(quality,values)
         }
