@@ -10,8 +10,8 @@ android {
         applicationId = "personal.flow"
         minSdk = 34
         targetSdk = 35
-        versionCode = 20
-        versionName = "0.6.0-preview.6.1"
+        versionCode = 21
+        versionName = "0.6.0-preview.6.2"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -21,6 +21,10 @@ android {
     kotlinOptions { jvmTarget = "17" }
 }
 dependencies {
+    implementation("androidx.camera:camera-camera2:1.4.2")
+    implementation("androidx.camera:camera-view:1.4.2")
+    implementation("androidx.camera:camera-lifecycle:1.4.2")
+    implementation("org.opencv:opencv:4.10.0")
     implementation("androidx.activity:activity-compose:1.8.2")
     implementation("androidx.compose.ui:ui:1.10.4")
     implementation("androidx.compose.foundation:foundation:1.10.4")

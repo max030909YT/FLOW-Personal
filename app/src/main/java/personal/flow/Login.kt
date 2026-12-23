@@ -29,7 +29,7 @@ import androidx.compose.ui.unit.*
         if(PinPolicy.complete(pin)) {
             val issue=g.verify(pin)
             pin=""
-            if(issue==null) g.locked=false else error=issue
+            if(issue==null) { g.faceSession=false; g.locked=false } else error=issue
         }
     }
     BoxWithConstraints(Modifier.fillMaxSize().background(bg).safeDrawingPadding()) {
@@ -93,6 +93,17 @@ import androidx.compose.ui.unit.*
                     }
                 }
             }
+            if(g.face && !g.faceSession && g.panel.isEmpty() && g.faceTries<3) TextButton(onClick={
+                if(g.prefs.getLong("until",0)>System.currentTimeMillis()) error="Подождите окончания блокировки PIN"
+                else if(!g.scanning && g.faceTries<3) {
+                    pin=""
+                    g.faceTries++
+                    if(g.prefs.edit().putInt("faceTries",g.faceTries).commit()) g.scanning=true
+                }
+            }) {
+                Text("Войти с FlowID",color=ink)
+            }
+            if(g.face && (g.faceSession || g.faceTries>=3)) Text("Подтвердите вход по PIN",color=quiet,fontSize=13.sp)
             if(g.biometric) TextButton(onClick={ pin=""; g.authenticate { error=it } }) {
                 Text("Войти по биометрии",color=ink)
             }

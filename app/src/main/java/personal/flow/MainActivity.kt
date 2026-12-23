@@ -301,7 +301,10 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
                                 }
                             }
                         }
-                        else -> ProfileView(d,openAccess,export,
+                        else -> if(LocalGuard.current.faceSession) {
+                            val guard=LocalGuard.current
+                            LaunchedEffect(Unit) { guard.locked=true }
+                        } else ProfileView(d,openAccess,export,
                             { change { it.copy(light=!it.light) } },{ change { it.copy(compact=!it.compact) } },{
                                 form=Form("Защищённый резерв",listOf(Field("Способ",if(d.reservePercent) "Процент" else "Сумма",listOf("Сумма","Процент")),
                                     Field("Значение",if(d.reservePercent) d.reserve.toString() else inputMoney(d.reserve),number=true))) { v ->

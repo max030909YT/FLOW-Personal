@@ -23,7 +23,8 @@ internal fun readArchive(text:String):FlowData {
 
 @Composable internal fun SecureRoot(g:Guard,store:Store,content:@Composable ()->Unit) {
     CompositionLocalProvider(LocalGuard provides g) {
-        if(g.locked) Login(g,store.data.name)
+        if(g.scanning) FlowId(g)
+        else if(g.locked) Login(g,store.data.name)
         else if(g.panel.isEmpty()) content()
         else MaterialTheme(colorScheme=darkColorScheme(primary=androidx.compose.ui.graphics.Color.White)) {
             fun close() { g.panel=""; g.restoreUri=null; g.notice="" }

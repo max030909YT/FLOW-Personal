@@ -18,6 +18,14 @@ internal val LocalGuard=staticCompositionLocalOf<Guard> { error("Guard missing")
 internal class Guard(val host:MainActivity) {
     val prefs=host.getSharedPreferences("lock",0)
     var active by mutableStateOf(prefs.contains("pin"))
+    var face by mutableStateOf(prefs.contains("face"))
+    var faceTries by mutableIntStateOf(prefs.getInt("faceTries",0))
+    fun clearFaceTries() {
+        faceTries=0
+        prefs.edit().remove("faceTries").apply()
+    }
+    var scanning by mutableStateOf(false)
+    var faceSession by mutableStateOf(false)
     var locked by mutableStateOf(active)
     var biometric by mutableStateOf(prefs.getBoolean("bio",false))
     var delay by mutableIntStateOf(prefs.getInt("delay",0))
@@ -27,13 +35,15 @@ internal class Guard(val host:MainActivity) {
     private var stopped:Long?=null
     private var prompt:CancellationSignal?=null
     fun stop() {
+        if(active && delay==0 && !locked) faceSession=false
+        scanning=false
         prompt?.cancel()
         prompt=null
         stopped=SystemClock.elapsedRealtime()
         if(active && delay==0) locked=true
     }
     fun start() {
-        stopped?.let { if(active && SystemClock.elapsedRealtime()-it>=delay*1000L) locked=true }
+        stopped?.let { if(active && SystemClock.elapsedRealtime()-it>=delay*1000L && !locked) { faceSession=false; locked=true } }
         stopped=null
     }
     fun set(pin:String) {
@@ -41,6 +51,8 @@ internal class Guard(val host:MainActivity) {
         val edit=prefs.edit().clear()
         if(pin.isNotEmpty()) edit.putString("pin",Vault.pin(pin))
         check(edit.commit())
+        faceTries=0
+        face=false
         active=pin.isNotEmpty()
         biometric=false
         delay=0
@@ -51,6 +63,7 @@ internal class Guard(val host:MainActivity) {
         val left=prefs.getLong("until",0)-now
         if(left>0) return "Повторите через "+((left+999)/1000)+" с"
         if(MessageDigest.isEqual(Vault.pin(pin).toByteArray(),prefs.getString("pin","")!!.toByteArray())) {
+            clearFaceTries()
             prefs.edit().remove("fails").remove("until").apply()
             return null
         }
@@ -76,7 +89,7 @@ internal class Guard(val host:MainActivity) {
                     if(enable) {
                         biometric=true
                         prefs.edit().putBoolean("bio",true).apply()
-                    } else locked=false
+                    } else { clearFaceTries(); faceSession=false; locked=false }
                 }
                 override fun onAuthenticationError(code:Int,message:CharSequence) { fail(message.toString()) }
             })
@@ -112,7 +125,18 @@ internal class Guard(val host:MainActivity) {
     }) { Text(if(g.active) "Отключить защиту по PIN" else "Установить PIN") }
 
     if(g.active) {
-        Text("Биометрия")
+        Text("FlowID · экспериментальный вход")
+        Text("Камера сравнивает лицо с зашифрованным шаблоном на устройстве. Фото не сохраняются. Защита от подмены фото или видео не проверена. Для изменения введите PIN выше.")
+        OutlinedButton(enabled=PinPolicy.complete(pin),onClick={
+            val issue=g.verify(pin)
+            pin="";error=issue.orEmpty()
+            if(issue==null) {
+                if(g.face) {
+                    if(g.prefs.edit().remove("face").commit()) g.face=false
+                } else g.scanning=true
+            }
+        }) { Text(if(g.face) "Удалить шаблон FlowID" else "Настроить FlowID") }
+        Text("Системная биометрия")
         Switch(g.biometric,onCheckedChange={
             if(it) g.authenticate(true) { error=it }
             else { g.biometric=false; g.prefs.edit().putBoolean("bio",false).apply() }
