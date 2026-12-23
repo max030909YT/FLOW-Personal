@@ -75,7 +75,7 @@ class MainActivity : ComponentActivity() {
 }
 fun dateText(t: Long): String = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))
 fun dateValue(s: String): Long? = try {
-    LocalDate.parse(s,DateTimeFormatter.ofPattern("dd.MM.yyyy")).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+    LocalDate.parse(s,DateTimeFormatter.ofPattern("dd.MM.uuuu").withResolverStyle(java.time.format.ResolverStyle.STRICT)).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 } catch (_: Exception) { null }
 fun today() = dateText(System.currentTimeMillis())
 private val bg = Color(0xFF090A0C)
@@ -137,6 +137,8 @@ internal fun flowColors(d:FlowData):ColorScheme {
     var section by remember { mutableStateOf(if(showBrief) "Аналитика" else if(tile==Tile.SAVINGS) "Обзор" else tile?.section ?: "Обзор") }
     LaunchedEffect(tile) { if(tile==Tile.SAVINGS) tab="Накопления" }
     var form by remember { mutableStateOf<Form?>(null) }
+    LaunchedEffect(tile) { if(tile==Tile.ADD && d.accounts.isNotEmpty()) { tab="Финансы"; form=quickEntry(d,store) } }
+    var action by remember { mutableStateOf<Entry?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
     var selectedAccount by remember { mutableStateOf("") }
     var filterBank by remember { mutableStateOf("Все банки") }
@@ -167,12 +169,17 @@ internal fun flowColors(d:FlowData):ColorScheme {
             Field("Категория",e.category,d.categories),Field("Дата",dateText(e.date)),
             Field("Тип",kindName(e.kind),kinds.map(::kindName)),
             Field("Счёт назначения",accounts.find { it.id==e.to }?.name ?: "Не выбран",listOf("Не выбран")+accounts.map { it.name }),
-            Field("Счёт операции или отправителя",accounts.first { it.id==e.account }.name,accounts.map { it.name }))) { v ->
+            Field("Счёт операции или отправителя",accounts.first { it.id==e.account }.name,accounts.map { it.name }),
+            Field("Запомнить категорию продавца","Нет",listOf("Нет","Да")))) { v ->
             val n=positive(v[1]); val date=dateValue(v[3]); val k=kinds.first { kindName(it)==v[4] }
             val from=accounts.first { it.name==v[6] }.id
             val to=if(k=="TRANSFER") accounts.find { it.name==v[5] }?.id ?: "" else ""
             if(n==null || date==null || v[0].isBlank() || (k=="TRANSFER" && (to.isBlank() || to==from))) "Проверьте сумму, дату и счёт назначения"
-            else { change { it.copy(entries=it.entries.map { x -> if(x.id==e.id) x.copy(account=from,title=v[0],amount=n,category=if(k=="TRANSFER") "Переводы" else v[2],
+            else if(v[7]=="Да" && (k!="OUT" || learnedRule(e.title)==null)) "Правило доступно для покупки с названием продавца"
+            else { change {
+                val key=learnedRule(e.title)
+                val rules=if(v[7]=="Да" && key!=null) it.rules.filterKeys { old -> !old.equals(key,true) }+(key to v[2]) else it.rules
+                it.copy(rules=rules,entries=it.entries.map { x -> if(x.id==e.id) x.copy(account=from,title=v[0],amount=n,category=if(k=="TRANSFER") "Переводы" else v[2],
                 date=if(v[3]==dateText(e.date)) e.date else date,kind=k,to=to,review=k=="UNKNOWN") else x }) }; null }
         }
     }
@@ -199,6 +206,7 @@ internal fun flowColors(d:FlowData):ColorScheme {
             }
         }
     }
+    androidx.compose.runtime.CompositionLocalProvider(LocalAutoQuality provides effectiveQuality(GlassSettings())) {
     MaterialTheme(colorScheme=colors) {
         Surface(
             modifier = Modifier.fillMaxSize()
@@ -231,7 +239,7 @@ internal fun flowColors(d:FlowData):ColorScheme {
                                     val a=it
                                     form=Form("Сверка баланса",listOf(Field("Фактический баланс",inputMoney(balance(a,d.entries)),number=true))) { v ->
                                         val n=minor(v[0]); if(n==null) "Введите сумму" else {
-                                            change { x -> x.copy(accounts=x.accounts.map { if(it.id==a.id) it.copy(opening=n-(balance(it,x.entries)-it.opening)) else it }) }; null
+                                            if(n !in -100_000_000_000L..100_000_000_000L) "Проверьте сумму" else { change { x -> x.reconcile(a.id,n) }; null }
                                         }
                                     }
                                 },{ a ->
@@ -240,9 +248,9 @@ internal fun flowColors(d:FlowData):ColorScheme {
                                             change { it.copy(entries=it.entries+Entry(account=a.id,title="Пополнение наличных",amount=n,kind="IN",category="Прочее")) }; null
                                         }
                                     }
-                                },{ a -> change { it.copy(mainAccount=a.id) } },::editEntry)
+                                },{ a -> change { it.copy(mainAccount=a.id) } },{ action=it })
                                 "Операции" -> OperationsView(d,filterBank,{filterBank=it},filterCat,{filterCat=it},filterKind,{filterKind=it},
-                                    { e -> if(e.hidden) change { x -> x.copy(entries=x.entries.map { if(it.id==e.id) it.copy(hidden=false,review=true) else it }) } else editEntry(e) })
+                                    { action=it },{ form=quickEntry(d,store) })
                                 "Аналитика" -> AnalyticsView(d,period,{period=it})
                                 "Планы" -> PlansView(d,{ s ->
                                     change { x ->
@@ -317,6 +325,7 @@ internal fun flowColors(d:FlowData):ColorScheme {
                 }
             }
         }
+        action?.let { e -> OperationActions(d,e,store,{action=null},{editEntry(e)},{form=it}) }
         form?.let { FormSheet(d,it) { form=null } }
         if(glassEditor) GlassSettingsDialog(d.glass,{ glassEditor=false }) { settings ->
             change { it.copy(glass=settings) }; glassEditor=false
@@ -325,4 +334,4 @@ internal fun flowColors(d:FlowData):ColorScheme {
             confirmButton={TextButton(onClick={info=null}) { Text("Понятно") }}) }
     }
 }
-
+}

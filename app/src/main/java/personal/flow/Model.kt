@@ -15,7 +15,7 @@ import java.text.NumberFormat
 import java.util.Locale
 import java.util.UUID
 
-val banks = listOf("Т-Банк", "Сбербанк", "Альфа-Банк")
+val banks = listOf("Т-Банк", "Сбербанк", "Альфа-Банк", "ВТБ", "Газпромбанк", "Райффайзенбанк")
 val defaults = listOf("Продукты", "Транспорт", "Развлечения", "Покупки", "Подписки", "Рестораны и кафе", "Здоровье", "Образование", "Жильё", "Переводы", "Прочее")
 fun uid() = UUID.randomUUID().toString()
 fun minor(s: String): Long? = try {
@@ -31,7 +31,8 @@ fun inputMoney(n: Long) = BigDecimal.valueOf(n, 2).stripTrailingZeros().toPlainS
 data class Account(val id: String = uid(), val name: String, val opening: Long)
 data class Entry(val id: String = uid(), val account: String, val title: String, val amount: Long,
     val kind: String, val category: String = "Прочее", val date: Long = System.currentTimeMillis(),
-    val review: Boolean = false, val source: String = "", val to: String = "", val hidden: Boolean = false, val pairedSource:String = "")
+    val review: Boolean = false, val source: String = "", val to: String = "", val hidden: Boolean = false, val pairedSource:String = "",
+    val confirmed:Long? = null, val originals:List<Entry> = emptyList(), val splitId:String = "", val reported:Long? = null)
 data class Budget(val id: String = uid(), val category: String, val limit: Long, val rollFrom: String = "", val carry: Long = 0)
 data class Goal(val id: String = uid(), val name: String, val target: Long, val saved: Long = 0, val due: Long = 0, val percent:Int=0, val priority:Int=2, val credits:Map<String,Long> = emptyMap())
 data class Recurring(val id: String = uid(), val name: String, val amount: Long, val next: Long, val income: Boolean = false, val paused: Boolean = false)
@@ -47,14 +48,15 @@ fun delta(e: Entry, account: String): Long {
     if (e.hidden || e.kind == "CANCEL") return 0
     if (e.kind == "TRANSFER") return (if (e.to == account) e.amount else 0L) - (if (e.account == account) e.amount else 0L)
     if (e.account != account) return 0
-    return when (e.kind) { "IN", "REFUND" -> e.amount; "OUT", "HOLD" -> -e.amount; else -> 0 }
+    return when (e.kind) { "ADJUST" -> e.amount; "IN", "REFUND" -> e.amount; "OUT", "HOLD" -> -e.amount; else -> 0 }
 }
 fun balance(a: Account, entries: List<Entry>) = a.opening + entries.sumOf { delta(it, a.id) }
 fun total(d: FlowData) = d.accounts.sumOf { balance(it, d.entries) }
-fun reserved(d: FlowData) = if (d.reservePercent) (total(d).coerceAtLeast(0) * d.reserve.coerceIn(0,100) / 100) else d.reserve
+fun reserved(d: FlowData) = if (d.reservePercent) share(total(d).coerceAtLeast(0),d.reserve.coerceIn(0,100).toInt()) else d.reserve
 fun classify(title: String, rules: Map<String,String>): String {
     rules.entries.filter { it.key.isNotBlank() && title.contains(it.key, ignoreCase = true) }.maxByOrNull { it.key.length }?.let { return it.value }
     val t = title.lowercase()
+    merchants.firstOrNull { m -> m.tokens.any { it in t } }?.let { return it.category }
     return when {
         listOf("яндекс плюс", "yandex plus", "подписка", "spotify").any { it in t } -> "Подписки"
         listOf("wildberries", "вайлдберриз", "озон", "ozon", "lamoda").any { it in t } -> "Покупки"
@@ -74,13 +76,22 @@ private fun <T> JSONObject.list(key: String, f: (JSONObject)->T): List<T> {
     val a = optJSONArray(key) ?: return emptyList()
     return (0 until a.length()).map { f(a.getJSONObject(it)) }
 }
+private fun entryJson(it:Entry):JSONObject = obj("id" to it.id,"account" to it.account,"title" to it.title,"amount" to it.amount,
+        "kind" to it.kind,"category" to it.category,"date" to it.date,"review" to it.review,"source" to it.source,"to" to it.to,"hidden" to it.hidden,"pairedSource" to it.pairedSource,
+        "confirmed" to (it.confirmed ?: JSONObject.NULL), "reported" to (it.reported ?: JSONObject.NULL),
+        "splitId" to it.splitId, "originals" to arr(it.originals,::entryJson))
+private fun readEntry(it:JSONObject, nested:Boolean=false):Entry = Entry(it.getString("id"),it.getString("account"),it.getString("title"),it.getLong("amount"),
+            it.getString("kind"),it.optString("category","Прочее"),it.getLong("date"),it.optBoolean("review"),
+            it.optString("source"),it.optString("to"),it.optBoolean("hidden"),it.optString("pairedSource"),
+            it.optLong("confirmed").takeUnless { _ -> it.isNull("confirmed") },
+            if(nested) emptyList() else it.list("originals") { original -> readEntry(original,true) },
+            it.optString("splitId"),it.optLong("reported").takeUnless { _ -> it.isNull("reported") })
 fun encode(d: FlowData): String = obj(
     "name" to d.name, "age" to d.age, "currency" to d.currency, "reserve" to d.reserve,
     "percent" to d.reservePercent, "light" to d.light, "compact" to d.compact, "hide" to d.hideAmounts,
     "main" to d.mainAccount, "categories" to JSONArray(d.categories), "rules" to JSONObject(d.rules), "glass" to d.glass.json(),
     "accounts" to arr(d.accounts) { obj("id" to it.id,"name" to it.name,"opening" to it.opening) },
-    "entries" to arr(d.entries) { obj("id" to it.id,"account" to it.account,"title" to it.title,"amount" to it.amount,
-        "kind" to it.kind,"category" to it.category,"date" to it.date,"review" to it.review,"source" to it.source,"to" to it.to,"hidden" to it.hidden,"pairedSource" to it.pairedSource) },
+    "entries" to arr(d.entries) { entryJson(it) },
     "budgets" to arr(d.budgets) { obj("id" to it.id,"category" to it.category,"limit" to it.limit,"rollFrom" to it.rollFrom,"carry" to it.carry) },
     "goals" to arr(d.goals) { obj("id" to it.id,"name" to it.name,"target" to it.target,"saved" to it.saved,"due" to it.due,"percent" to it.percent,"priority" to it.priority,"credits" to JSONObject(it.credits)) },
     "recurring" to arr(d.recurring) { obj("id" to it.id,"name" to it.name,"amount" to it.amount,"next" to it.next,"income" to it.income,"paused" to it.paused) }
@@ -91,9 +102,7 @@ fun decode(s: String): FlowData {
     val rules = j.optJSONObject("rules") ?: JSONObject()
     return FlowData(j.optString("name"),j.optInt("age"),j.optString("currency","RUB"),
         j.list("accounts") { Account(it.getString("id"),it.getString("name"),it.getLong("opening")) },
-        j.list("entries") { Entry(it.getString("id"),it.getString("account"),it.getString("title"),it.getLong("amount"),
-            it.getString("kind"),it.optString("category","Прочее"),it.getLong("date"),it.optBoolean("review"),
-            it.optString("source"),it.optString("to"),it.optBoolean("hidden"),it.optString("pairedSource")) }.filterNot {
+        j.list("entries") { readEntry(it) }.filterNot {
                 it.kind=="UNKNOWN" && it.review && it.source.isNotBlank() && it.title.contains("Перенесите номер",true) && it.title.contains("в месяц",true)
             },
         j.list("budgets") { Budget(it.getString("id"),it.getString("category"),it.getLong("limit"),it.optString("rollFrom"),it.optLong("carry")) },
@@ -109,9 +118,7 @@ class Store private constructor(context: Context): SQLiteOpenHelper(context.appl
     var data by mutableStateOf(FlowData())
         private set
     init {
-        val raw=readableDatabase.rawQuery("SELECT payload FROM state WHERE id=1",null).use {
-            if(it.moveToFirst()) it.getString(0) else null
-        }
+        val raw=readPayload()
         if(raw!=null) {
             if(raw.startsWith("F1:")) data=decode(Vault.decrypt(raw))
             else {
@@ -121,6 +128,24 @@ class Store private constructor(context: Context): SQLiteOpenHelper(context.appl
                 writableDatabase.rawQuery("PRAGMA secure_delete=ON",null).use { it.moveToFirst() }
                 write(sealed)
                 data=legacy
+            }
+        }
+    }
+    // A single encrypted history can exceed Android's cursor window.
+    private fun readPayload():String? {
+        val db=readableDatabase
+        val length=db.rawQuery("SELECT length(payload) FROM state WHERE id=1",null).use {
+            if(!it.moveToFirst()) return null
+            it.getInt(0)
+        }
+        val step=256*1024
+        return buildString(length) {
+            for(offset in 1..length step step) {
+                db.rawQuery("SELECT substr(payload,?,?) FROM state WHERE id=1",
+                    arrayOf(offset.toString(),step.toString())).use {
+                    check(it.moveToFirst())
+                    append(it.getString(0))
+                }
             }
         }
     }
@@ -140,6 +165,7 @@ class Store private constructor(context: Context): SQLiteOpenHelper(context.appl
         val current = if(data.budgets.none { it.rollFrom.isNotEmpty() }) data
             else data.copy(budgets=MonthlyPlan(data).limits.map { it.budget })
         val next = allocate(current,f(current))
+        if(next==data) return
         write(Vault.encrypt(encode(next)))
         val reschedule = next.recurring != data.recurring
         data = next

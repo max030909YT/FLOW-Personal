@@ -16,6 +16,14 @@ internal fun readArchive(text:String):FlowData {
     for(field in listOf("accounts","entries","goals","budgets","recurring","categories")) root.getJSONArray(field)
     val d=decode(text)
     require(d.name.isNotBlank() && d.accounts.isNotEmpty())
+    val ids=d.accounts.map { it.id }.toSet()
+    require(ids.size==d.accounts.size && ids.none { it.isBlank() })
+    require(d.entries.distinctBy { it.id }.size==d.entries.size)
+    require(d.entries.all { e ->
+        e.account in ids && (e.kind!="TRANSFER" || e.to in ids && e.to!=e.account) &&
+            (if(e.kind=="ADJUST") e.confirmed!=null else e.amount>0) &&
+            e.originals.size<=2 && e.originals.all { it.account in ids && it.amount>0 }
+    })
     require(d.goals.all { it.priority in 1..3 && it.percent in 0..100 && it.target>0 })
     require(d.budgets.all { it.limit>0 && it.carry in 0..Long.MAX_VALUE-it.limit })
     MonthlyPlan(d)

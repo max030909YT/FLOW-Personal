@@ -49,7 +49,7 @@ internal class FaceMatch(private val views:List<FloatArray>) {
     private var previous:FloatArray?=null
     private var hits=0
     fun accept(sample:FaceSample?):Boolean {
-        if(sample==null || views.none { similarity(it,sample.vector)>=.62 }) {
+        if(sample==null || !sample.turn.isFinite() || views.none { similarity(it,sample.vector)>=.62 }) {
             hits=0
             previous=null
             return false
@@ -65,7 +65,7 @@ internal class FrameGate {
     private var last:Long?=null
     fun accept(stamp:Long):Boolean {
         val prior=last
-        if(prior!=null && stamp-prior<80_000_000L) return false
+        if(stamp<0 || prior!=null && (stamp<=prior || stamp-prior<80_000_000L)) return false
         last=stamp
         return true
     }

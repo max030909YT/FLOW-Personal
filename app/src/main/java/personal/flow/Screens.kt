@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.selection.selectable
 import androidx.activity.compose.BackHandler
 import androidx.compose.material3.*
+import androidx.compose.runtime.toMutableStateList
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -34,8 +35,8 @@ import java.time.ZoneId
     var name by remember { mutableStateOf("") }
     var age by remember { mutableStateOf("") }
     var currency by remember { mutableStateOf("RUB") }
-    val selected=remember { mutableStateListOf(true,false,false) }
-    val opening=remember { mutableStateListOf("0","0","0") }
+    val selected=remember { banks.indices.map { it==0 }.toMutableStateList() }
+    val opening=remember { banks.map { "0" }.toMutableStateList() }
     var error by remember { mutableStateOf("") }
     val focus=LocalFocusManager.current
     BackHandler(enabled=step>0) { step=0; error=""; focus.clearFocus() }
@@ -112,7 +113,7 @@ fun chartValues(d: FlowData, since: Long, account: Account? = null): List<Long> 
 fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else money(n,d.currency)
 @Composable fun Overview(d: FlowData,period: String,setPeriod: (String)->Unit,open: (String)->Unit,profile: ()->Unit) {
     val upcoming=d.recurring.filter { !it.income && !it.paused && it.next >= startOf("День") && it.next < System.currentTimeMillis()+30L*86400000 }
-    val free=total(d)-reserved(d)-upcoming.sumOf { it.amount }
+    val free=total(d)-reserved(d)-d.goals.sumOf { it.saved }-upcoming.sumOf { it.amount }
     val recent=d.entries.filter { !it.hidden }.sortedByDescending { it.date }.take(if(d.compact) 1 else 3)
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(horizontal=20.dp,vertical=8.dp),
         verticalArrangement=Arrangement.spacedBy(20.dp)) {
@@ -157,6 +158,13 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
                 Label(a.name)
                 Text(key(a.id) { animatedAmount(d,balance(a,d.entries)) },fontSize=30.sp)
                 BalanceChart(d,"Месяц",a)
+                val point=remember(d.entries,a) { d.checkpoint(a) }
+                if(point==null) Label("Расчётный баланс · без сверки") else {
+                    Label((if(point.manual) "Сверено" else "По уведомлению")+" · "+dateText(point.time))
+                    Text(display(d,point.amount))
+                    if(point.difference!=0L) Text("Расхождение на дату сверки  "+display(d,point.difference))
+                    else if(System.currentTimeMillis()-point.time>7L*86400000) Label("Сверка старше недели")
+                }
                 TextButton(onClick={reconcile(a)}) { Text("Сверить баланс") }
                 if(a.name=="Наличные") TextButton(onClick={cash(a)}) { Text("Пополнить наличными") }
                 if(a.id!=d.mainAccount) TextButton(onClick={primary(a)}) { Text("Сделать основным") }
@@ -173,11 +181,11 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
     Row((if(click!=null) base.clickable(onClick=click) else base).padding(12.dp),
         verticalAlignment=Alignment.CenterVertically) {
         Box(Modifier.size(40.dp).background(subColor,RoundedCornerShape(50)),contentAlignment=Alignment.Center) {
-            Text(when(e.kind) { "IN","REFUND" -> "↓"; "TRANSFER" -> "↔"; else -> "↑" },fontSize=20.sp,color=textColor)
+            Text(when(e.kind) { "ADJUST" -> "≡"; "OUT" -> merchantName(e.title).take(1).uppercase().ifEmpty { "↑" }; "IN","REFUND" -> "↓"; "TRANSFER" -> "↔"; else -> "↑" },fontSize=20.sp,color=textColor)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(e.title,fontWeight=FontWeight.Medium,fontSize=16.sp,maxLines=2,color=textColor)
+            Text(if(d.hideAmounts) e.category else e.title,fontWeight=FontWeight.Medium,fontSize=16.sp,maxLines=2,color=textColor)
             Text((if(e.hidden) "Дубль · " else if(e.review) "Проверка · " else "")+e.category+" · "+(d.accounts.find { it.id==e.account }?.name ?: "")+(if(e.kind=="TRANSFER") " → "+d.accounts.find { it.id==e.to }?.name else ""),
                 color=muted,fontSize=14.sp,maxLines=2)
         }
@@ -195,7 +203,7 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
     }
 }
 @Composable fun OperationsView(d: FlowData,bank: String,setBank: (String)->Unit,cat: String,setCat: (String)->Unit,
-    kind: String,setKind: (String)->Unit,edit: (Entry)->Unit) {
+    kind: String,setKind: (String)->Unit,edit: (Entry)->Unit,add:()->Unit) {
     var period by remember { mutableStateOf("Всё время") }
     var range by remember { mutableStateOf("Любая сумма") }
     val since=when(period) { "7 дней" -> startOf("Неделя"); "Месяц" -> startOf("Месяц"); "Год" -> startOf("Год"); else -> 0L }
@@ -207,12 +215,12 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
         (range=="Любая сумма" || range=="До 1 000" && it.amount<=100000 || range=="От 1 000" && it.amount>=100000)
     }.sortedByDescending { it.date }
     LazyColumn(Modifier.fillMaxSize().padding(16.dp),contentPadding=PaddingValues(bottom=navClearance()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-        item { Heading("Операции") }
+        item { Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=Alignment.CenterVertically) { Heading("Операции"); TextButton(onClick=add) { Text("＋ Добавить") } } }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 Selector("Банк",bank,listOf("Все банки")+d.accounts.map { it.name },setBank)
                 Selector("Категория",cat,listOf("Все категории")+d.categories,setCat)
-                Selector("Тип",kind,listOf("Все типы","На проверке","Доход","Расход","Перевод","Возврат","Удержание","Отмена"),setKind)
+                Selector("Тип",kind,listOf("Все типы","На проверке","Доход","Расход","Перевод","Возврат","Удержание","Отмена","Сверка"),setKind)
                 Selector("Период",period,listOf("Всё время","7 дней","Месяц","Год")) { period=it }
                 Selector("Сумма",range,listOf("Любая сумма","До 1 000","От 1 000")) { range=it }
             }
@@ -224,16 +232,17 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
         }
     }
 }
-fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход","TRANSFER" to "Перевод","HOLD" to "Удержание",
+fun kindNameLocal(k: String) = mapOf("ADJUST" to "Сверка","IN" to "Доход","OUT" to "Расход","TRANSFER" to "Перевод","HOLD" to "Удержание",
     "REFUND" to "Возврат","CANCEL" to "Отмена","UNKNOWN" to "На проверке")[k] ?: k
 @Composable fun AnalyticsView(d: FlowData,period: String,setPeriod: (String)->Unit) {
-    val comparison = PeriodComparison(d.entries, period)
+    val comparison = remember(d.entries,period,LocalDate.now()) { PeriodComparison(d.entries,period) }
     val entries = comparison.current.entries
     val income = comparison.current.income
     val expense = comparison.current.expense
     val groups=entries.filter { it.kind=="OUT" || it.kind=="HOLD" }.groupBy { it.category }.mapValues { it.value.sumOf { e -> e.amount } }.toList().sortedByDescending { it.second }
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(FlowStyle.inset),verticalArrangement=Arrangement.spacedBy(FlowStyle.gap)) {
         AdvisorCard(d)
+        InsightCard(d)
         PeriodPicker(d,period,setPeriod)
         ChartGlass(d) {
             Label("ФИНАНСОВЫЙ РЕЗУЛЬТАТ")
@@ -339,6 +348,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
 }
 @Composable fun GoalsView(d: FlowData,add: ()->Unit,configure:(Goal)->Unit,contribute: (Goal)->Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(FlowStyle.inset),verticalArrangement=Arrangement.spacedBy(FlowStyle.gap)) {
+        ReserveCard(d)
         Label("Всего накоплено")
         Text(display(d,d.goals.sumOf { it.saved }),fontSize=34.sp,lineHeight=40.sp,fontWeight=FontWeight.SemiBold,letterSpacing=(-1).sp)
         Text("Взносы учитываются внутри FLOW и не переводят деньги.",color=muted)

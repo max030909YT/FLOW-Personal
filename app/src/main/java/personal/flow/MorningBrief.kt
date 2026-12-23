@@ -31,12 +31,15 @@ class MorningBrief: BroadcastReceiver() {
         if(d.name.isBlank()) return
         val manager=context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(channel,"Утренняя сводка",NotificationManager.IMPORTANCE_DEFAULT))
-        val text=Advisor(d).summary(d)
+        val text=Advisor(d).summary(d)+reportSuffix(d,local.toLocalDate(),local.zone)
         val open=Intent(context,MainActivity::class.java).putExtra("showBrief",true)
         val note=Notification.Builder(context,channel).setSmallIcon(R.drawable.flow_mark)
             .setContentTitle("FLOW · Утренняя сводка").setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text)).setVisibility(Notification.VISIBILITY_PRIVATE)
             .setContentIntent(PendingIntent.getActivity(context,60,open,PendingIntent.FLAG_IMMUTABLE))
+            .addAction(Notification.Action.Builder(null as android.graphics.drawable.Icon?,"Добавить операцию",
+                PendingIntent.getActivity(context,61,Intent(context,MainActivity::class.java)
+                    .putExtra("widget",Tile.ADD.name).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE)).build())
             .setAutoCancel(true).build()
         manager.notify(60,note)
         prefs.edit().putLong("sent",date).apply()

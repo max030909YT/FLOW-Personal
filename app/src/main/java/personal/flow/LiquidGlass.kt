@@ -74,10 +74,20 @@ private val mainTabs=listOf("Финансы","Накопления","Профи�
     return enabled
 }
 
+internal val LocalAutoQuality=androidx.compose.runtime.compositionLocalOf<GlassQuality?> { null }
+
 @Composable internal fun effectiveQuality(settings: GlassSettings): GlassQuality {
+    if(settings.quality!=GlassQuality.AUTO) return settings.quality
+    val shared=LocalAutoQuality.current
+    if(shared!=null) return shared
     val context=LocalContext.current
     val power=context.getSystemService(PowerManager::class.java)
-    val lowRam=remember(context) { context.getSystemService(ActivityManager::class.java).isLowRamDevice }
+    val lowRam=remember(context) {
+        val manager=context.getSystemService(ActivityManager::class.java)
+        val info=ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(info)
+        manager.isLowRamDevice || info.totalMem<=4L*1024*1024*1024
+    }
     var saving by remember(power) { mutableStateOf(power.isPowerSaveMode) }
     DisposableEffect(context,power) {
         val receiver=object: BroadcastReceiver() {

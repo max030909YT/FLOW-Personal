@@ -56,11 +56,13 @@ import java.util.Locale
                     if(index !in amounts.indices) Spacer(cell)
                     else {
                         val date = month.atDay(index+1)
-                        Box(cell.clip(CircleShape).background(if(date==selected) textColor else cardColor)
+                        val heat=if(stats!=null && !d.hideAmounts && amounts[index]>0)
+                            textColor.copy(alpha=.06f+.24f*kotlin.math.sqrt(amounts[index].toFloat()/maximum)) else cardColor
+                        Box(cell.clip(CircleShape).background(if(date==selected) textColor else heat)
                             .clickable(enabled=stats==null || date<=today) { selected=date },contentAlignment=Alignment.Center) {
                             val ink = if(date==selected) cardColor else if(stats!=null && date>today) muted.copy(alpha=.45f) else textColor
                             Text((index+1).toString(),color=ink,fontSize=14.sp)
-                            if(amounts[index]>0) Box(Modifier.align(Alignment.BottomCenter).padding(bottom=4.dp).size(3.dp).background(ink,CircleShape))
+                            if(!d.hideAmounts && amounts[index]>0) Box(Modifier.align(Alignment.BottomCenter).padding(bottom=4.dp).size(3.dp).background(ink,CircleShape))
                         }
                     }
                 }

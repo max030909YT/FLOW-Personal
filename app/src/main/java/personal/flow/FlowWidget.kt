@@ -10,6 +10,8 @@ import android.view.View
 import android.widget.RemoteViews
 import java.time.ZonedDateTime
 
+class ReserveWidget:FlowWidget()
+class AddWidget:FlowWidget()
 class BalanceWidget:FlowWidget()
 class DailyWidget:FlowWidget()
 class ExpenseWidget:FlowWidget()
@@ -35,7 +37,8 @@ open class FlowWidget:AppWidgetProvider() {
         private val providers=mapOf(
             BalanceWidget::class.java to Tile.BALANCE, DailyWidget::class.java to Tile.DAILY,
             ExpenseWidget::class.java to Tile.EXPENSE, SavingsWidget::class.java to Tile.SAVINGS,
-            PaymentWidget::class.java to Tile.PAYMENT)
+            PaymentWidget::class.java to Tile.PAYMENT, ReserveWidget::class.java to Tile.RESERVE,
+            AddWidget::class.java to Tile.ADD)
         fun visible(c:Context)=c.getSharedPreferences("widgets",0).getBoolean("visible",false)
         fun visibility(c:Context,show:Boolean) {
             c.getSharedPreferences("widgets",0).edit().putBoolean("visible",show).apply()

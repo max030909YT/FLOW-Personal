@@ -67,7 +67,12 @@ class PaymentReminder: BroadcastReceiver() {
         for(s in suggestions) {
             val existing=d.recurring.find { !it.income && it.name.equals(s.name,true) }
             Text(s.name+" · "+display(d,s.amount))
-            if(s.old!=s.amount) Text(if(d.hideAmounts) "Стоимость изменилась" else "Было "+display(d,s.old),color=muted)
+            if(s.old!=s.amount) {
+                val diff=s.amount-s.old
+                Text(if(d.hideAmounts) "Стоимость изменилась" else
+                    "Было "+display(d,s.old)+" · "+(if(diff>0) "+" else "")+display(d,diff)+" в месяц",color=muted)
+                if(!d.hideAmounts && diff>0) Label("За год дополнительно "+display(d,diff*12))
+            }
             Text("Следующее списание · "+dateText(s.next),color=muted)
             if(existing==null || existing.next!=s.next || existing.amount!=s.amount)
                 OutlinedButton(onClick={accept(s)}) { Text(if(existing==null) "Добавить в план" else "Обновить в плане") }

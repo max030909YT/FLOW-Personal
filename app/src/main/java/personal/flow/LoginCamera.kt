@@ -54,12 +54,18 @@ private fun ImageProxy.sample():FaceSample? {
             if(!closed.get()) try {
                 val camera=future.get()
                 provider=camera
-                val matcher=FaceMatch(parseViews(Vault.decrypt(requireNotNull(g.prefs.getString("face",null)))))
+                val views=parseViews(Vault.decrypt(requireNotNull(g.prefs.getString("face",null))))
+                var matcher=FaceMatch(views)
                 val gate=FrameGate()
+                var lastFrame:Long?=null
+                var ready=false
                 analysis.setAnalyzer(worker) { image ->
                     try {
                         if(!closed.get() && gate.accept(image.imageInfo.timestamp)) {
-                            FaceEngine.prepare(host)
+                            val stamp=image.imageInfo.timestamp
+                            if(lastFrame?.let { stamp-it>1_000_000_000L }==true) matcher=FaceMatch(views)
+                            lastFrame=stamp
+                            if(!ready) { FaceEngine.prepare(host); ready=true }
                             if(matcher.accept(image.sample())) finish(true)
                         }
                     } catch(_:Exception) { finish(false) }

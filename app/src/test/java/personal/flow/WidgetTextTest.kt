@@ -12,7 +12,7 @@ class WidgetTextTest {
     @Test fun hiddenOnEveryTile() {
         for(tile in Tile.entries) {
             assertFalse(widgetText(tile,d,false,now).visible)
-            assertEquals("••••",widgetText(tile,d.copy(hideAmounts=true),true,now).value)
+            assertEquals(if(tile==Tile.ADD) "＋" else "••••",widgetText(tile,d.copy(hideAmounts=true),true,now).value)
         }
     }
     @Test fun availableAndGoals() {

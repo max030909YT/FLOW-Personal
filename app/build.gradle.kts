@@ -13,8 +13,8 @@ android {
         }
         minSdk = 34
         targetSdk = 35
-        versionCode = 29
-        versionName = "0.6.0"
+        versionCode = 30
+        versionName = "0.7.0"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -33,5 +33,6 @@ dependencies {
     implementation("androidx.compose.foundation:foundation:1.10.4")
     implementation("androidx.compose.material3:material3:1.4.0")
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
 

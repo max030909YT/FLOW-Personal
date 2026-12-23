@@ -9,16 +9,20 @@ internal enum class Tile(val title:String,val section:String) {
     DAILY("Свободно сегодня","Обзор"),
     EXPENSE("Расходы за месяц","Аналитика"),
     SAVINGS("Накопления","Накопления"),
-    PAYMENT("Ближайший платёж","Планы")
+    PAYMENT("Ближайший платёж","Планы"),
+    RESERVE("Резерв","Обзор"), ADD("Операция","Операции")
 }
 
 internal data class WidgetText(val value:String,val note:String,val visible:Boolean=true)
 
 internal fun widgetText(tile:Tile,d:FlowData,show:Boolean,now:ZonedDateTime):WidgetText {
     if(d.name.isBlank()) return WidgetText("FLOW","Открыть приложение",false)
+    if(tile==Tile.ADD) return WidgetText("＋","Добавить операцию",false)
     if(!show || d.hideAmounts) return WidgetText("••••","Суммы скрыты",false)
     fun format(n:Long)=money(n,d.currency)
     return when(tile) {
+        Tile.RESERVE -> WidgetText(format(reserved(d)),"Защищённая сумма")
+        Tile.ADD -> WidgetText("＋","Добавить операцию",false)
         Tile.BALANCE -> WidgetText(format(total(d)),"Все счета")
         Tile.DAILY -> {
             val plan=MonthlyPlan(d,now)

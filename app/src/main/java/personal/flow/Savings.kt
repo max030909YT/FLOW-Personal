@@ -8,7 +8,7 @@ internal data class Subscription(val name:String,val amount:Long,val old:Long,va
 internal fun subscriptions(d:FlowData, now:ZonedDateTime=ZonedDateTime.now()):List<Subscription> {
     val numbers=Regex("""[\d\s.,:*/₽-]+""")
     fun key(s:String)=s.lowercase().replace(numbers," ").trim()
-    return d.entries.filter { !it.hidden && !it.review && it.kind=="OUT" && it.date<=now.toInstant().toEpochMilli() }
+    return d.entries.filter { !it.hidden && !it.review && it.splitId.isEmpty() && it.kind=="OUT" && it.date<=now.toInstant().toEpochMilli() }
         .groupBy { it.account to key(it.title) }.mapNotNull { (id,items) ->
             if(id.second.length<3 || items.size<3) return@mapNotNull null
             val last=items.sortedBy { it.date }.takeLast(3)
@@ -21,7 +21,7 @@ internal fun subscriptions(d:FlowData, now:ZonedDateTime=ZonedDateTime.now()):Li
         }
 }
 
-private fun share(amount:Long,pct:Int)=amount/100*pct+amount%100*pct/100
+internal fun share(amount:Long,pct:Int)=amount/100*pct+amount%100*pct/100
 private fun Entry.eligible(now:Long)=kind=="IN" && !hidden && !review && date<=now
 
 internal fun allocate(before:FlowData, after:FlowData, now:Long=System.currentTimeMillis()):FlowData {
