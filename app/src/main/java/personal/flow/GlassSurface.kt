@@ -23,6 +23,8 @@ uniform float cornerRadius;
 uniform float2 center;
 uniform float2 radii;
 uniform float2 velocity;
+uniform float depth;
+uniform float contactStrength;
 uniform float lightMode;
 uniform float alphaGlass;
 uniform float sigma;
@@ -50,6 +52,26 @@ float3 panelColor(float2 p) {
     float3 pale=mix(float3(0.914,0.922,0.933),float3(0.847,0.859,0.878),y);
     return mix(dark,pale,lightMode);
 }
+float rectDistance(float2 p,float2 b,float r) {
+    float2 q=abs(p)-(b-float2(r));
+    return length(max(q,float2(0.0)))+min(max(q.x,q.y),0.0)-r;
+}
+float2 rectNormal(float2 p,float2 b,float r) {
+    float2 q=abs(p)-(b-float2(r));
+    float2 outer=max(q,float2(0.0));
+    float len=length(outer);
+    if(len>0.0001) return sign(p)*outer/len;
+    return q.x>q.y ? float2(sign(p.x),0.0) : float2(0.0,sign(p.y));
+}
+float studioStrip(float3 direction) {
+    float a=(direction.y+0.42)/0.065;
+    float b=(direction.x+0.15)/0.90;
+    float c=(direction.y-0.48)/0.055;
+    float d=(direction.x-0.20)/0.75;
+    float primary=exp(-a*a-pow(abs(b),4.0))*0.30;
+    float secondary=exp(-c*c-pow(abs(d),4.0))*0.12;
+    return (primary+secondary)*smoothstep(0.0,0.35,direction.z);
+}
 float3 gaussianScene(float2 p) {
     if(sigma<0.05) return scene(p);
     float3 sum=float3(0.0);
@@ -72,25 +94,36 @@ half4 main(float2 p) {
     float2 q=(p-center)/max(radii,float2(1.0));
     // Apply the same corner radius as the panel to a rounded-rectangle distance field.
     q.x/=1.0+0.12*velocity.x*clamp(q.x,-1.0,1.0);
-    float heading=clamp(velocity.x*8.0,-1.0,1.0);
-    q.y/=clamp(1.0+0.26*q.x*heading,0.70,1.30);
+    q.y/=clamp(1.0+0.26*q.x*velocity.x,0.70,1.30);
     float localHeight=fieldAt(p);
     float2 v=q*radii;
     float r=min(cornerRadius,min(radii.x,radii.y));
-    float2 corner=abs(v)-(radii-float2(r));
-    float2 outer=max(corner,float2(0.0));
-    float outerLength=length(outer);
-    float distance=outerLength+min(max(corner.x,corner.y),0.0)-r;
-    float edge=-distance+localHeight*1.5*density;
+    float lensDistance=rectDistance(v,radii,r)-localHeight*1.5*density;
+    float2 panelHalf=resolution*0.5;
+    float panelRadius=min(cornerRadius,min(panelHalf.x,panelHalf.y));
+    float2 panelPoint=p-panelHalf;
+    float panelDistance=rectDistance(panelPoint,panelHalf,panelRadius);
+    float boundary=panelDistance+(0.20+0.65*contactStrength)*density;
+    float blendWidth=(0.50+2.0*contactStrength)*density;
+    float lensBlend=clamp(0.5+0.5*(lensDistance-boundary)/blendWidth,0.0,1.0);
+    // Smooth intersection makes the lens meet the inside of the panel capsule.
+    float distance=mix(boundary,lensDistance,lensBlend)+blendWidth*lensBlend*(1.0-lensBlend);
+    float edge=-distance;
     float coverage=smoothstep(-0.65*density,0.65*density,edge);
-    if(coverage<=0.0) return half4(0.0);
+    float2 outward=normalize(mix(rectNormal(panelPoint,panelHalf,panelRadius),
+        rectNormal(v,radii,r),lensBlend)+float2(0.00001));
+    // A narrow contact shadow gives the lens a visible footprint on the capsule.
+    float shadow=contactStrength*0.23*(1.0-smoothstep(0.0,2.4,max(distance,0.0)/density))
+        *clamp(0.65+0.35*outward.y,0.30,1.0)*(1.0-coverage);
+    float3 shadowTint=mix(float3(0.01,0.012,0.016),float3(0.22,0.24,0.27),lightMode);
+    if(coverage<=0.0) return half4(shadowTint*shadow,shadow);
     float2 delta=float2(resolution.x/gridSize.x,resolution.y/gridSize.y);
     float2 grad=float2(fieldAt(p+float2(delta.x,0.0))-fieldAt(p-float2(delta.x,0.0)),
                        fieldAt(p+float2(0.0,delta.y))-fieldAt(p-float2(0.0,delta.y)));
-    float2 outward=outerLength>0.0001 ? sign(v)*outer/outerLength :
-        (corner.x>corner.y ? float2(sign(v.x),0.0) : float2(0.0,sign(v.y)));
     float slope=pow(1.0-clamp(max(edge,0.0)/max(r*0.32,1.0),0.0,1.0),2.0)*2.5;
-    float3 N=normalize(float3(outward*slope-grad*1.8,1.0));
+    // The displaced apex couples inertia, the dome, refraction and reflected light.
+    float2 domeSlope=(v-velocity*radii*0.22)*(depth*0.42*min(radii.x,radii.y))/(radii*radii);
+    float3 N=normalize(float3(outward*slope+domeSlope-grad*1.8,1.0));
     float cosI=clamp(N.z,0.0,1.0);
     float eta=n1/max(n2,0.01);
     // Snell refraction, including total internal reflection.
@@ -98,18 +131,32 @@ half4 main(float2 p) {
     float3 T= k<0.0 ? reflect(float3(0.0,0.0,-1.0),N) :
         eta*float3(0.0,0.0,-1.0)+(eta*cosI-sqrt(max(k,0.0)))*N;
     float edgeWeight=1.0-smoothstep(0.0,14.0*density,max(edge,0.0));
-    float2 displacement=(refraction*N.xy+thickness*T.xy/max(abs(T.z),0.25))*edgeWeight;
+    float2 displacement=(refraction*N.xy+thickness*T.xy/max(abs(T.z),0.25))*(0.22+0.78*edgeWeight);
     float2 uvPrime=p+displacement;
     float3 background=panelColor(p);
-    float transmission=edgeWeight*0.55;
+    float transmission=edgeWeight*0.55+(1.0-edgeWeight)*depth*0.06;
     float3 through=background;
     if(transmission>0.001) through=mix(background,gaussianScene(uvPrime),transmission);
     if(aberration>0.0 && edgeWeight>0.01) {
-        float2 split=N.xy*aberration*edgeWeight;
-        through.r=mix(background.r,scene(uvPrime+split).r,transmission);
-        through.b=mix(background.b,scene(uvPrime-split).b,transmission);
+        // The red and blue wavelengths diverge most at grazing angles.
+        float2 split=N.xy*aberration*edgeWeight*(0.25+0.75*(1.0-cosI));
+        float3 unshifted=scene(uvPrime);
+        through.r+=clamp(scene(uvPrime+split).r-unshifted.r,-0.18,0.18)*transmission;
+        through.b+=clamp(scene(uvPrime-split).b-unshifted.b,-0.18,0.18)*transmission;
     }
     float fresnel=f0+(1.0-f0)*pow(1.0-cosI,5.0);
+    // A second curved interface supplies a restrained internal reflection.
+    float3 backNormal=normalize(float3(-domeSlope*0.55-outward*slope*0.17,1.0));
+    float exitCos=clamp(dot(-T,backNormal),0.0,1.0);
+    float exitEta=n2/max(n1,0.01);
+    float exitK=1.0-exitEta*exitEta*(1.0-exitCos*exitCos);
+    float internalF=f0+(1.0-f0)*pow(1.0-exitCos,5.0);
+    internalF=mix(internalF,1.0,1.0-smoothstep(-0.05,0.08,exitK));
+    float bounceWeight=clamp(internalF*depth*0.32,0.0,0.24);
+    if(bounceWeight>0.001) {
+        float3 bounce=mix(background,scene(p-displacement*0.55),transmission);
+        through=mix(through,bounce,bounceWeight);
+    }
     float3 L=normalize(float3(-0.65,-0.85,1.15));
     float3 V=float3(0.0,0.0,1.0);
     float3 H=normalize(L+V);
@@ -123,13 +170,11 @@ half4 main(float2 p) {
     float gl=2.0*nl/(nl+sqrt(a2+(1.0-a2)*nl*nl));
     float ggx=D*fresnel*gv*gl/(4.0*nv*nl)*nl;
     float shine=specular*(1.0-exp(-ggx*2.8));
-    // A reflected softbox gives a continuous grazing highlight along the curved rim.
-    float stripDistance=(R.y-0.60)/0.12;
-    float strip=exp(-stripDistance*stripDistance)*max(R.z,0.0)*0.22*specular;
-    // Sample a rectangular studio light in reflected-view space.
+    shine+=0.04*specular*pow(max(dot(R,V),0.0),shininess);
+    // Fixed studio lights move across the surface as the normal changes with flow.
     float3 env=reflect(-V,N);
-    float boxX=(env.x+0.42)/0.72, boxY=(env.y+0.60)/0.16;
-    float softbox=exp(-boxX*boxX-boxY*boxY)*smoothstep(-0.4,0.15,env.z)*0.42*specular;
+    float strip=studioStrip(env)*specular*(0.25+0.75*depth);
+    float internalStrip=studioStrip(reflect(T,backNormal))*internalF*depth*specular*0.35;
     float3 glass=mix(through,mix(float3(0.15,0.16,0.18),float3(0.92),lightMode),0.10);
     float rimDistance=(edge/density-0.65)/0.42;
     float rim=exp(-rimDistance*rimDistance);
@@ -143,12 +188,13 @@ half4 main(float2 p) {
     float keyEdge=max(dot(rimNormal,normalize(float2(-0.65,-0.85))),0.0);
     float fillEdge=max(dot(rimNormal,normalize(float2(0.30,1.0))),0.0);
     float edgeLight=exp(-rimDistance*rimDistance*2.0)*(0.08+0.38*keyEdge+0.30*fillEdge)*specular;
-    // The softbox is visible on the curved surface, not across the flat center.
-    float curvedLight=smoothstep(0.015,0.25,1.0-cosI);
-    glass=mix(glass,float3(1.0),clamp(fresnel*0.25+shine+(strip+softbox)*curvedLight+edgeLight,0.0,0.88));
+    float contactShade=contactStrength*(1.0-smoothstep(0.0,2.0,max(edge,0.0)/density))
+        *max(outward.y,0.0)*0.10;
+    glass*=1.0-contactShade;
+    glass=mix(glass,float3(1.0),clamp(fresnel*0.25+shine+strip+internalStrip+edgeLight,0.0,0.88));
     // Alpha compositing is internal to the drop. The result remains opaque.
     float3 composed=alphaGlass*glass+(1.0-alphaGlass)*background;
-    return half4(composed*coverage,coverage);
+    return half4(composed*coverage+shadowTint*shadow,coverage+shadow);
 }
 """
 
@@ -164,6 +210,15 @@ internal class GlassSurface(private val cols: Int, private val rows: Int) {
     init { shader?.setInputBuffer("heightField",buffer) }
     val available get() = shader!=null
 
+    private fun lensSize(motion: GlassMotion, settings: GlassSettings, density: Float): Size {
+        val stretch=motion.strain.coerceIn(0f,1f)*settings[GlassParameter.STRETCH]
+        val press=(motion.pressure*.11f).coerceIn(0f,.20f)
+        val squash=(motion.impact*.12f).coerceIn(0f,.12f)
+        val rx=motion.rx*(1f+.34f*stretch+.65f*press+squash)*density
+        val ry=motion.ry*(1f-press)/(1f+.27f*stretch+.40f*squash)*density
+        return Size(rx.coerceAtLeast(1f),ry.coerceAtLeast(1f))
+    }
+
     fun effect(size: Size, motion: GlassMotion, settings: GlassSettings, density: Float,
                light: Boolean, quality: GlassQuality): androidx.compose.ui.graphics.RenderEffect? {
         val s=shader ?: return null
@@ -177,20 +232,16 @@ internal class GlassSurface(private val cols: Int, private val rows: Int) {
             bitmap.setPixels(pixels,0,cols,0,0,cols,rows)
             revision=motion.revision
         }
-        val speed=sqrt(motion.vx*motion.vx+motion.vy*motion.vy)
-        val stretch=(speed/850f).coerceIn(0f,1f)*settings[GlassParameter.STRETCH]
-        val press=(motion.pressure*.13f).coerceIn(0f,.23f)
-        val squash=(motion.impact*.14f).coerceIn(0f,.14f)
-        val rx=motion.rx*(1+stretch*.35f+press*.35f+squash)*density
-        val ry=motion.ry*(1-stretch*.19f-press-squash*.5f)*density
+        val lens=lensSize(motion,settings,density)
         fun param(p: GlassParameter)=settings[p]
         s.setFloatUniform("resolution",size.width,size.height)
         s.setFloatUniform("density",density)
         s.setFloatUniform("cornerRadius",GLASS_CORNER_RADIUS_DP*density)
         s.setFloatUniform("center",motion.x*density,motion.y*density)
-        s.setFloatUniform("radii",rx.coerceAtLeast(1f),ry.coerceAtLeast(1f))
-        s.setFloatUniform("velocity",(motion.vx/850f).coerceIn(-1f,1f)*stretch,
-            (motion.vy/850f).coerceIn(-1f,1f)*stretch)
+        s.setFloatUniform("radii",lens.width,lens.height)
+        s.setFloatUniform("velocity",motion.flowX,motion.flowY)
+        s.setFloatUniform("depth",settings[GlassParameter.DEPTH])
+        s.setFloatUniform("contactStrength",settings[GlassParameter.CONTACT])
         s.setFloatUniform("lightMode",if(light) 1f else 0f)
         s.setFloatUniform("alphaGlass",param(GlassParameter.ALPHA))
         s.setFloatUniform("sigma",param(GlassParameter.SIGMA)*density)
@@ -207,11 +258,16 @@ internal class GlassSurface(private val cols: Int, private val rows: Int) {
         return RenderEffect.createRuntimeShaderEffect(s,"content").asComposeRenderEffect()
     }
 
-    fun drawFallback(scope: DrawScope, motion: GlassMotion, density: Float, light: Boolean) = with(scope) {
+    fun drawFallback(scope: DrawScope, motion: GlassMotion, settings: GlassSettings, density: Float, light: Boolean) = with(scope) {
         if(motion.rx<=0) return@with
-        val rx=motion.rx*density; val ry=motion.ry*density
+        val lens=lensSize(motion,settings,density)
+        val rx=lens.width; val ry=lens.height
+        val radius=min(GLASS_CORNER_RADIUS_DP*density,min(rx,ry))
+        val origin=Offset(motion.x*density-rx,motion.y*density-ry)
+        val extent=Size(rx*2,ry*2)
+        drawRoundRect(Color.Black.copy(alpha=.18f*settings[GlassParameter.CONTACT]),
+            origin+Offset(0f,density),extent,CornerRadius(radius))
         drawRoundRect(if(light) Color(0x44FFFFFF) else Color(0x445C6068),
-            Offset(motion.x*density-rx,motion.y*density-ry),Size(rx*2,ry*2),
-            CornerRadius(min(GLASS_CORNER_RADIUS_DP*density,min(rx,ry))))
+            origin,extent,CornerRadius(radius))
     }
 }

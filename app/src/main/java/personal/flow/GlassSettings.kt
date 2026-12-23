@@ -14,12 +14,14 @@ enum class GlassParameter(val label: String, val group: String, val min: Float, 
     N1("Показатель среды", "Оптика", 1f, 2f, 1f),
     N2("Показатель стекла", "Оптика", 1f, 2.2f, 1.46f),
     THICKNESS("Толщина линзы", "Оптика", 1f, 18f, 12f, "dp"),
+    DEPTH("Выпуклость и внутренние отражения", "Оптика", 0f, 1f, .65f),
+    CONTACT("Контакт с панелью", "Оптика", 0f, 1f, .65f),
     FRESNEL("Отражение F₀", "Оптика", 0f, .25f, .04f),
     SPECULAR("Сила блика", "Оптика", 0f, 1f, .48f),
     SHININESS("Резкость блика", "Оптика", 4f, 64f, 22f),
-    FILM("Интерференция", "Оптика", 0f, 1f, .025f),
+    FILM("Интерференция", "Оптика", 0f, 1f, .045f),
     FILM_THICKNESS("Толщина плёнки", "Оптика", 100f, 800f, 360f, "нм"),
-    ABERRATION("Хроматическое смещение", "Оптика", 0f, 2f, 0f, "dp"),
+    ABERRATION("Хроматическое смещение", "Оптика", 0f, 2f, .18f, "dp"),
     MASS("Масса", "Движение", .5f, 3f, 1f),
     SPRING("Жёсткость пружины", "Движение", 60f, 420f, 190f),
     DAMPING("Относительное затухание ζ", "Движение", .35f, 1.6f, .8f),
@@ -39,7 +41,7 @@ data class GlassSettings(val quality: GlassQuality = GlassQuality.AUTO,
     fun with(p: GlassParameter, value: Float) = copy(values=values+(p to value.coerceIn(p.min,p.max)))
     fun json() = JSONObject().apply {
         put("quality",quality.name)
-        put("materialVersion",5)
+        put("materialVersion",6)
         GlassParameter.entries.forEach { put(it.name,this@GlassSettings[it].toDouble()) }
     }
     companion object {
@@ -66,6 +68,10 @@ data class GlassSettings(val quality: GlassQuality = GlassQuality.AUTO,
             }
             if(j.optInt("materialVersion",1)<5 && values[GlassParameter.SIGMA]==1.8f) {
                 values[GlassParameter.SIGMA]=.75f
+            }
+            if(j.optInt("materialVersion",1)<6) {
+                if(values[GlassParameter.FILM]==.025f) values[GlassParameter.FILM]=.045f
+                if(values[GlassParameter.ABERRATION]==0f) values[GlassParameter.ABERRATION]=.18f
             }
             return GlassSettings(quality,values)
         }

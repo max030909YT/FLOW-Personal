@@ -16,6 +16,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -170,13 +171,14 @@ private val tabs=listOf("Финансы","Накопления","Профиль"
                 withTransform({ translate(-backdropOffset.x,-backdropOffset.y) }) { drawLayer(screenBackdrop) }
             }
         } else {
-            Canvas(Modifier.matchParentSize()) { surface.drawFallback(this,motion,density,light) }
+            Canvas(Modifier.matchParentSize()) { surface.drawFallback(this,motion,settings,density,light) }
         }
         Row(Modifier.fillMaxWidth().padding(4.dp)) {
             tabs.forEachIndexed { i,name ->
                 val active=i==index
                 Column(Modifier.weight(1f).heightIn(min=56.dp)
-                    .selectable(selected=active,role=Role.Tab,onClick={ onSelect(name) })
+                    .selectable(selected=active,interactionSource=remember { MutableInteractionSource() },
+                        indication=null,role=Role.Tab,onClick={ onSelect(name) })
                     .padding(horizontal=4.dp,vertical=5.dp),
                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                     FlowSymbol(name,if(active) textColor else muted,Modifier.size(22.dp))

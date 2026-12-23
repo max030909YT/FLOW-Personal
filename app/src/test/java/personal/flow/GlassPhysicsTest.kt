@@ -89,4 +89,30 @@ class GlassPhysicsTest {
         assertEquals(40f,motion.y,.01f)
         assertFalse(motion.active)
     }
+    @Test fun tabChangesBuildAndReleaseDirectionalStrain() {
+        val motion=GlassMotion(24,8)
+        val settings=GlassSettings()
+        motion.resize(330f,64f,0,true)
+        motion.select(2)
+        repeat(12) { motion.step(1f/120f,settings) }
+        assertTrue(motion.flowX>0f)
+        assertTrue(motion.strain>0f)
+        motion.select(0)
+        repeat(30) { motion.step(1f/120f,settings) }
+        assertTrue(motion.flowX<0f)
+        repeat(1200) { if(motion.active) motion.step(1f/120f,settings) }
+        assertFalse(motion.active)
+        assertEquals(0f,motion.flowX,0f)
+        assertEquals(0f,motion.strain,0f)
+    }
+    @Test fun reducedMotionClearsSurfaceStrain() {
+        val motion=GlassMotion(24,8)
+        motion.resize(330f,64f,0,true)
+        motion.select(2)
+        repeat(12) { motion.step(1f/120f,GlassSettings()) }
+        motion.resize(330f,64f,2,false)
+        assertFalse(motion.active)
+        assertEquals(0f,motion.flowX,0f)
+        assertEquals(0f,motion.strain,0f)
+    }
 }

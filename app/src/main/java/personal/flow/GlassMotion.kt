@@ -11,6 +11,9 @@ internal class GlassMotion(cols: Int, rows: Int) {
     var y by mutableFloatStateOf(0f); private set
     var vx by mutableFloatStateOf(0f); private set
     var vy by mutableFloatStateOf(0f); private set
+    var flowX by mutableFloatStateOf(0f); private set
+    var flowY by mutableFloatStateOf(0f); private set
+    var strain by mutableFloatStateOf(0f); private set
     var pressure by mutableFloatStateOf(0f); private set
     var touchX by mutableFloatStateOf(0f); private set
     var touchY by mutableFloatStateOf(0f); private set
@@ -28,10 +31,15 @@ internal class GlassMotion(cols: Int, rows: Int) {
     private var followY=0f
     private var pressureTarget=0f
     private var pressureVelocity=0f
+    private var strainVelocity=0f
     private var selected=0
     private var well=0
     private var pressed=false
     private var enabled=true
+
+    private fun resetFlow() {
+        flowX=0f; flowY=0f; strain=0f; strainVelocity=0f
+    }
 
     fun resize(w: Float, h: Float, index: Int, animate: Boolean) {
         if(w<=0 || h<=0) return
@@ -44,6 +52,7 @@ internal class GlassMotion(cols: Int, rows: Int) {
             followX=targetX; followY=targetY
             x=targetX; y=targetY; vx=0f; vy=0f; well=selected
             pressure=0f; pressureTarget=0f; pressureVelocity=0f
+            resetFlow()
             impact=0f; pressed=false; field.clear(); revision++; active=false
         } else select(selected)
     }
@@ -55,7 +64,7 @@ internal class GlassMotion(cols: Int, rows: Int) {
         selected=index.coerceIn(0,2)
         if(width<=0 || pressed) return
         targetX=wellX(selected); targetY=height/2
-        if(!enabled) { followX=targetX; followY=targetY; x=targetX; y=targetY; vx=0f; vy=0f }
+        if(!enabled) { followX=targetX; followY=targetY; x=targetX; y=targetY; vx=0f; vy=0f; resetFlow() }
         else active=true
     }
     fun press(px: Float, py: Float, settings: GlassSettings) {
@@ -63,19 +72,20 @@ internal class GlassMotion(cols: Int, rows: Int) {
         pressed=true; touchX=px; touchY=py
         targetX=boundX(px); targetY=boundY(py); pressureTarget=settings[GlassParameter.PRESSURE]
         field.impulse(px,py,width,height,-pressureTarget*.35f); revision++
-        if(!enabled) { x=targetX; y=targetY; vx=0f; vy=0f; pressure=pressureTarget }
+        if(!enabled) { x=targetX; y=targetY; vx=0f; vy=0f; pressure=pressureTarget; resetFlow() }
         else active=true
     }
     fun move(px: Float, py: Float, settings: GlassSettings) {
         if(!pressed) return
         touchX=px; touchY=py; targetX=boundX(px); targetY=boundY(py)
-        if(!enabled) { followX=targetX; followY=targetY; x=targetX; y=targetY; vx=0f; vy=0f } else active=true
+        if(!enabled) { followX=targetX; followY=targetY; x=targetX; y=targetY; vx=0f; vy=0f; resetFlow() } else active=true
     }
     fun release(index: Int) {
         pressed=false; pressureTarget=0f; selected=index.coerceIn(0,2)
         targetX=wellX(selected); targetY=height/2
         if(!enabled) {
             followX=targetX; followY=targetY; x=targetX; y=targetY; vx=0f; vy=0f; pressure=0f; pressureVelocity=0f
+            resetFlow()
             field.clear(); revision++; active=false
         }
         else active=true
@@ -95,6 +105,16 @@ internal class GlassMotion(cols: Int, rows: Int) {
             followX+=blend*(targetX-followX); followY+=blend*(targetY-followY)
             val sx=springStep(x,vx,followX,h,s); val sy=springStep(y,vy,followY,h,s)
             x=sx.first; vx=sx.second; y=sy.first; vy=sy.second
+            // Lagged velocity steers the surface normal. A damped strain follows motion and relaxes on release.
+            val flowBlend=1f-exp(-12f*h)
+            flowX+=flowBlend*((vx/700f).coerceIn(-1f,1f)-flowX)
+            flowY+=flowBlend*((vy/700f).coerceIn(-1f,1f)-flowY)
+            val speed=hypot(vx,vy)
+            val lag=hypot(targetX-x,targetY-y)
+            val strainTarget=(speed/700f+lag/220f*.40f).coerceIn(0f,1f)
+            val deformation=springStep(strain,strainVelocity,strainTarget,h,s)
+            strain=deformation.first.coerceIn(0f,1.15f)
+            strainVelocity=if(strain==deformation.first) deformation.second else 0f
             val sp=springStep(pressure,pressureVelocity,pressureTarget,h,s)
             pressure=sp.first.coerceIn(0f,1.5f)
             pressureVelocity=if(pressure!=sp.first) 0f else sp.second
@@ -127,9 +147,11 @@ internal class GlassMotion(cols: Int, rows: Int) {
         val settled=abs(followX-targetX)<.05f && abs(followY-targetY)<.05f &&
             abs(x-targetX)<.12f && abs(y-targetY)<.12f && abs(vx)<.8f && abs(vy)<.8f &&
             abs(pressure)<.01f && abs(pressureVelocity)<.05f
-        if(!pressed && settled && impact<.012f && field.energy<.012f) {
+        val surfaceSettled=abs(flowX)<.008f && abs(flowY)<.008f && strain<.008f && abs(strainVelocity)<.04f
+        if(!pressed && settled && surfaceSettled && impact<.012f && field.energy<.012f) {
             followX=targetX; followY=targetY; x=targetX; y=targetY; vx=0f; vy=0f; pressure=0f; pressureVelocity=0f
             impact=0f; field.clear(); revision++; active=false
+            resetFlow()
         }
     }
 }
