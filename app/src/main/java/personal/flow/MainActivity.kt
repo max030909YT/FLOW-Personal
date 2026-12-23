@@ -7,16 +7,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -25,16 +20,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -43,7 +30,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
-import kotlin.math.max
 
 class MainActivity : ComponentActivity() {
     private val store by lazy { Store.get(this) }
@@ -75,11 +61,11 @@ fun dateValue(s: String): Long? = try {
     LocalDate.parse(s,DateTimeFormatter.ofPattern("dd.MM.yyyy")).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 } catch (_: Exception) { null }
 fun today() = dateText(System.currentTimeMillis())
-private val bg = Color(0xFF1C1D20)
-private val panel = Color(0xFF25272A)
-private val surface = Color(0xFF303236)
+private val bg = Color(0xFF0D0E10)
+private val panel = Color(0xFF151619)
+private val surface = Color(0xFF202226)
 private var isLight = false
-internal val muted get() = if(isLight) Color(0xFF575A61) else Color(0xFFAEB0B5)
+internal val muted get() = if(isLight) Color(0xFF575A61) else Color(0xFFA3A6AD)
 internal val pageColor get() = if(isLight) Color(0xFFF2F3F4) else bg
 internal val cardColor get() = if(isLight) Color.White else panel
 internal val subColor get() = if(isLight) Color(0xFFE5E8EA) else surface
@@ -155,6 +141,7 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
     var filterCat by remember { mutableStateOf("Все категории") }
     var filterKind by remember { mutableStateOf("Все типы") }
     var period by remember { mutableStateOf("Месяц") }
+    var glassEditor by remember { mutableStateOf(false) }
     val goBack = {
         if(tab!="Финансы") { tab="Финансы"; section="Обзор" }
         else if(selectedAccount.isNotBlank()) selectedAccount=""
@@ -207,15 +194,9 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
                 change { it.copy(name=name,age=age,currency=currency,accounts=accounts+Account(name="Наличные",opening=0),mainAccount=accounts.firstOrNull()?.id ?: "") }
                 info="Добро пожаловать! В разделе «Финансы» доступны счета, операции и планы. Подключите уведомления в профиле. Баланс рассчитывается по полученным операциям."
             } else {
-                val backdrop=rememberGraphicsLayer()
-                var origin by remember { mutableStateOf(Offset.Zero) }
                 Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().onGloballyPositioned { origin=it.positionInRoot() }
-                    .background(Brush.verticalGradient(listOf(if(d.light) pageColor else Color(0xFF242529),pageColor)))
-                    .drawWithContent {
-                        backdrop.record { this@drawWithContent.drawContent() }
-                        drawLayer(backdrop)
-                    }) {
+                Column(Modifier.fillMaxSize()
+                    .background(Brush.verticalGradient(listOf(if(d.light) pageColor else Color(0xFF15161A),pageColor)))) {
                 ScreenTopBar(if(nested) section else tab,if(nested) goBack else null,d.hideAmounts) {
                     change { it.copy(hideAmounts=!it.hideAmounts) }
                 }
@@ -280,12 +261,12 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
                                     val n=minor(v[1])
                                     if(n==null) "Введите баланс" else { change { it.copy(accounts=it.accounts+Account(name=v[0],opening=n)) }; null }
                                 }
-                            },exportExcel,{ enabled -> change { it.copy(simpleGlass=enabled) } })
+                            },exportExcel,{ glassEditor=true })
                     }
                 }
                 }
                 Box(Modifier.align(Alignment.BottomCenter)) {
-                                GlassNavigation(backdrop,origin,tab,d.light,d.simpleGlass) {
+                                GlassNavigation(tab,d.light,d.glass) {
                                     if(it=="Финансы" && tab==it) { section="Обзор"; selectedAccount="" }
                                     tab=it
                                 }
@@ -294,6 +275,9 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
             }
         }
         form?.let { FormDialog(it) { form=null } }
+        if(glassEditor) GlassSettingsDialog(d.glass,{ glassEditor=false }) { settings ->
+            change { it.copy(glass=settings) }; glassEditor=false
+        }
         info?.let { AlertDialog(onDismissRequest={info=null},containerColor=cardColor,text={Text(it,color=textColor)},
             confirmButton={TextButton(onClick={info=null}) { Text("Понятно") }}) }
     }

@@ -1,165 +1,167 @@
 package personal.flow
 
-import android.graphics.RenderEffect
-import android.graphics.RuntimeShader
-import android.graphics.Shader
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import android.animation.ValueAnimator
+import android.app.ActivityManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.provider.Settings
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.layer.GraphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
-import androidx.compose.material3.IconButton
-import kotlin.math.min
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.isActive
+import kotlin.math.*
 
-// Rounded lens, Snell refraction, Schlick Fresnel reflectance and a directional highlight.
-private const val LENS = """
-uniform shader content;
-uniform float2 resolution;
-uniform float radius;
-uniform float thickness;
-uniform float lightX;
-uniform float lightMode;
-uniform float veil;
-half4 main(float2 p) {
-    float2 h = max(resolution * 0.5, float2(1.0));
-    float r = min(radius, min(h.x, h.y));
-    float2 v = p - h;
-    float2 q = abs(v) - (h - float2(r));
-    float2 outside = max(q, float2(0.0));
-    float outsideLength = length(outside);
-    float distance = outsideLength + min(max(q.x, q.y), 0.0) - r;
-    float2 direction;
-    if (outsideLength > 0.001) {
-        direction = sign(v) * outside / outsideLength;
-    } else {
-        direction = q.x > q.y ? float2(v.x < 0.0 ? -1.0 : 1.0, 0.0)
-                              : float2(0.0, v.y < 0.0 ? -1.0 : 1.0);
+private val tabs=listOf("Финансы","Накопления","Профиль")
+
+@Composable private fun motionEnabled(): Boolean {
+    val resolver=LocalContext.current.contentResolver
+    fun read() = runCatching {
+        Settings.Global.getFloat(resolver,Settings.Global.ANIMATOR_DURATION_SCALE,1f)>0f
+    }.getOrElse { ValueAnimator.areAnimatorsEnabled() }
+    var enabled by remember(resolver) { mutableStateOf(read()) }
+    DisposableEffect(resolver) {
+        val observer=object: ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) { enabled=read() }
+        }
+        val registered=runCatching {
+            resolver.registerContentObserver(Settings.Global.getUriFor(Settings.Global.ANIMATOR_DURATION_SCALE),false,observer)
+        }.isSuccess
+        enabled=read()
+        onDispose { if(registered) resolver.unregisterContentObserver(observer) }
     }
-    float depth = max(-distance, 0.0);
-    float rim = exp(-depth / max(thickness * 0.65, 1.0));
-    float slope = rim * 1.35;
-    float3 N = normalize(float3(direction * slope, 1.0));
-    float eta = 1.0 / 1.46;
-    float cosI = N.z;
-    float k = max(1.0 - eta * eta * (1.0 - cosI * cosI), 0.0);
-    float3 T = eta * float3(0.0, 0.0, -1.0) + (eta * cosI - sqrt(k)) * N;
-    float2 samplePoint = p + T.xy / max(-T.z, 0.1) * thickness * rim;
-    samplePoint = clamp(samplePoint, float2(0.5), max(resolution - float2(0.5), float2(0.5)));
-    half4 base = content.eval(samplePoint);
-    float fresnel = 0.04 + 0.96 * pow(1.0 - cosI, 5.0);
-    float3 L = normalize(float3(lightX, -0.85, 1.1));
-    float spec = pow(max(dot(N, L), 0.0), 24.0) * rim;
-    float border = 1.0 - smoothstep(0.0, 1.7, depth);
-    half3 tint = mix(half3(0.13, 0.14, 0.15), half3(0.85, 0.86, 0.87), lightMode);
-    half3 rgb = mix(base.rgb, tint, half(veil));
-    rgb = mix(rgb, half3(1.0), half(clamp(fresnel * 0.28 + spec * 0.34 + border * 0.12, 0.0, 0.65)));
-    return half4(rgb, 1.0);
+    return enabled
 }
-"""
 
-@Composable private fun Modifier.lens(radiusDp: Float, light: Boolean, lightPosition: Float = -0.6f, frosted: Boolean = false): Modifier {
-    val shader = remember { runCatching { RuntimeShader(LENS) }.getOrNull() }
-    if(shader==null) return this.background(cardColor)
-    return this.graphicsLayer {
-        if (size.width > 1f && size.height > 1f) {
-            shader.setFloatUniform("resolution", size.width, size.height)
-            shader.setFloatUniform("radius", radiusDp.dp.toPx())
-            shader.setFloatUniform("thickness", 15.dp.toPx())
-            shader.setFloatUniform("lightX", lightPosition)
-            shader.setFloatUniform("lightMode", if(light) 1f else 0f)
-            shader.setFloatUniform("veil", if(frosted) .42f else .28f)
-            val lens = RenderEffect.createRuntimeShaderEffect(shader, "content")
-            val effect = if(frosted) RenderEffect.createChainEffect(lens,
-                RenderEffect.createBlurEffect(8.dp.toPx(),8.dp.toPx(),Shader.TileMode.CLAMP)) else lens
-            renderEffect = effect.asComposeRenderEffect()
+@Composable private fun effectiveQuality(settings: GlassSettings): GlassQuality {
+    val context=LocalContext.current
+    val power=context.getSystemService(PowerManager::class.java)
+    val lowRam=remember(context) { context.getSystemService(ActivityManager::class.java).isLowRamDevice }
+    var saving by remember(power) { mutableStateOf(power.isPowerSaveMode) }
+    DisposableEffect(context,power) {
+        val receiver=object: BroadcastReceiver() {
+            override fun onReceive(c: Context?, intent: Intent?) { saving=power.isPowerSaveMode }
+        }
+        context.registerReceiver(receiver,IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED),Context.RECEIVER_NOT_EXPORTED)
+        onDispose { context.unregisterReceiver(receiver) }
+    }
+    return if(settings.quality==GlassQuality.AUTO) {
+        if(lowRam || saving) GlassQuality.ECO else GlassQuality.BALANCED
+    } else settings.quality
+}
+
+@Composable fun GlassNavigation(selected: String, light: Boolean, settings: GlassSettings, select: (String)->Unit) {
+    val quality=effectiveQuality(settings)
+    val density=LocalDensity.current.density
+    val animate=motionEnabled()
+    val cols=when(quality) { GlassQuality.ECO -> 16; GlassQuality.HIGH -> 32; else -> 24 }
+    val rows=when(quality) { GlassQuality.ECO -> 6; GlassQuality.HIGH -> 12; else -> 8 }
+    val motion=remember(cols,rows) { GlassMotion(cols,rows) }
+    val surface=remember(cols,rows) { GlassSurface(cols,rows) }
+    var size by remember { mutableStateOf(IntSize.Zero) }
+    val index=tabs.indexOf(selected).coerceIn(0,2)
+    val onSelect by rememberUpdatedState(select)
+    LaunchedEffect(motion,size,density,animate,index) {
+        if(size.width>0 && size.height>0) {
+            motion.resize(size.width/density,size.height/density,index,animate)
+            motion.select(index)
         }
     }
-}
-
-@Composable fun GlassNavigation(backdrop: GraphicsLayer, origin: Offset, selected: String, light: Boolean,
-    simple: Boolean, select: (String)->Unit) {
-    val tabs=listOf("Финансы","Накопления","Профиль")
-    val motion=remember { android.animation.ValueAnimator.areAnimatorsEnabled() }
-    val lightX by animateFloatAsState(-.8f+tabs.indexOf(selected).coerceAtLeast(0)*.8f,
-        animationSpec=if(motion) tween(220) else androidx.compose.animation.core.snap(),label="Glass light")
-    var position by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(motion,motion.active,quality,settings) {
+        if(!motion.active) return@LaunchedEffect
+        val interval=when(quality) { GlassQuality.ECO -> 32_000_000L; GlassQuality.BALANCED -> 16_000_000L; else -> 0L }
+        var last=0L
+        while(isActive && motion.active) {
+            withFrameNanos { now ->
+                if(last==0L) last=now
+                else if(now-last>=interval) {
+                    motion.step((now-last)/1_000_000_000f,settings)
+                    last=now
+                }
+            }
+        }
+    }
     val shape=RoundedCornerShape(32.dp)
     Box(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp).heightIn(min=64.dp)
-        .onGloballyPositioned { position=it.positionInRoot() }.clip(shape)
-        .border(1.dp,muted.copy(alpha=if(simple) .45f else .26f),shape)) {
-        // The recorded application layer is sampled below the navigation. Labels remain sharp.
-        if(simple) Box(Modifier.matchParentSize().background(cardColor))
-        else Box(Modifier.matchParentSize().lens(32f,light,lightX,frosted=true).drawWithContent {
-            translate(origin.x-position.x,origin.y-position.y) { drawLayer(backdrop) }
-        })
-        Row(Modifier.fillMaxWidth().padding(4.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
-            tabs.forEach { name ->
-                val active=selected==name
-                Column(Modifier.weight(1f).heightIn(min=56.dp).clip(RoundedCornerShape(26.dp))
-                    .background(if(active) subColor.copy(alpha=.86f) else Color.Transparent)
-                    .selectable(selected=active,role=Role.Tab,onClick={ select(name) }).padding(horizontal=4.dp,vertical=5.dp),
-                    horizontalAlignment=Alignment.CenterHorizontally,
-                    verticalArrangement=Arrangement.Center) {
-                    val ink=textColor
-                    FlowSymbol(name,if(active) ink else muted,Modifier.size(22.dp))
-                    Text(name,color=if(active) ink else muted,fontSize=12.sp,
+        .onSizeChanged { size=it }.clip(shape)
+        .background(if(light) Color(0xFFE0E2E5) else Color(0xFF101114))
+        .border(1.dp,muted.copy(alpha=.28f),shape)
+        .pointerInput(motion,density,settings) {
+            val slop=viewConfiguration.touchSlop
+            awaitEachGesture {
+                val down=awaitFirstDown(requireUnconsumed=false,pass=PointerEventPass.Initial)
+                val start=down.position
+                motion.press(start.x/density,start.y/density,settings)
+                var dragging=false
+                var ended=false
+                try {
+                    while(true) {
+                        val event=awaitPointerEvent(PointerEventPass.Initial)
+                        val change=event.changes.firstOrNull { it.id==down.id } ?: break
+                        if(!change.pressed) {
+                            if(dragging) {
+                                change.consume()
+                                val destination=motion.indexAt(change.position.x/density)
+                                motion.release(destination)
+                                onSelect(tabs[destination])
+                            } else motion.cancel()
+                            ended=true
+                            break
+                        }
+                        if((change.position-start).getDistance()>slop) dragging=true
+                        if(dragging) {
+                            motion.move(change.position.x/density,change.position.y/density,settings)
+                            change.consume()
+                        }
+                    }
+                } finally { if(!ended) motion.cancel() }
+            }
+        }) {
+        Canvas(Modifier.matchParentSize()) { surface.draw(this,motion,settings,density,light,quality) }
+        Row(Modifier.fillMaxWidth().padding(4.dp)) {
+            tabs.forEachIndexed { i,name ->
+                val active=i==index
+                Column(Modifier.weight(1f).heightIn(min=56.dp)
+                    .selectable(selected=active,role=Role.Tab,onClick={ onSelect(name) })
+                    .padding(horizontal=4.dp,vertical=5.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                    FlowSymbol(name,if(active) textColor else muted,Modifier.size(22.dp))
+                    Text(name,color=if(active) textColor else muted,fontSize=12.sp,
                         fontWeight=if(active) FontWeight.SemiBold else FontWeight.Medium)
                 }
-            }
-        }
-    }
-}
-
-@Composable private fun TabGlyph(index: Int, ink: Color) {
-    Canvas(Modifier.size(24.dp)) {
-        val s=min(size.width,size.height)
-        val stroke=1.65.dp.toPx()
-        when(index) {
-            0 -> {
-                val p=Path().apply {
-                    moveTo(s*.15f,s*.70f); lineTo(s*.40f,s*.44f)
-                    lineTo(s*.56f,s*.58f); lineTo(s*.86f,s*.24f)
-                }
-                drawPath(p,ink,style=Stroke(stroke,cap=StrokeCap.Round,join=StrokeJoin.Round))
-            }
-            1 -> {
-                drawCircle(ink,s*.34f,Offset(s*.5f,s*.5f),style=Stroke(stroke)
-                )
-                drawCircle(ink,s*.13f,Offset(s*.5f,s*.5f),style=Stroke(stroke))
-            }
-            else -> {
-                drawCircle(ink,s*.15f,Offset(s*.5f,s*.32f),style=Stroke(stroke))
-                val p=Path().apply {
-                    moveTo(s*.19f,s*.82f)
-                    cubicTo(s*.23f,s*.57f,s*.77f,s*.57f,s*.81f,s*.82f)
-                }
-                drawPath(p,ink,style=Stroke(stroke,cap=StrokeCap.Round))
             }
         }
     }

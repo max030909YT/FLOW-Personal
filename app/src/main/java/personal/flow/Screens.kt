@@ -339,7 +339,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
 }
 @Composable fun ProfileView(d: FlowData,access: ()->Unit,export: ()->Unit,light: ()->Unit,compact: ()->Unit,
     reserve: ()->Unit,category: ()->Unit,rule: ()->Unit,privacy: ()->Unit,addBank: ()->Unit,exportExcel: ()->Unit,
-    simpleGlassToggle: (Boolean)->Unit) {
+    glassSettings: ()->Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         CardBox { Heading(d.name); Text("${d.age} · ${d.currency}") }
         CardBox {
@@ -357,10 +357,10 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
                 Switch(checked=d.compact,onCheckedChange={ compact() })
             }
             HorizontalDivider(color=muted.copy(alpha=.18f))
-            Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text("Упрощённое стекло",Modifier.weight(1f),fontSize=16.sp)
-                Switch(checked=d.simpleGlass,onCheckedChange=simpleGlassToggle)
-            }
+            SettingRow("Жидкое стекло",when(d.glass.quality) {
+                GlassQuality.AUTO -> "Авто"; GlassQuality.ECO -> "Экономный";
+                GlassQuality.BALANCED -> "Обычный"; GlassQuality.HIGH -> "Высокий"
+            },glassSettings)
         }
         CardBox {
             Heading("Настройки учёта")
