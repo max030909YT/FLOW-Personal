@@ -26,11 +26,12 @@ private fun ImageProxy.sample():FaceSample? {
 
 @Composable internal fun LoginCamera(g:Guard, error:(String)->Unit) {
     val host=g.host
-    LaunchedEffect(Unit) {
+    val attempt=g.faceTries
+    LaunchedEffect(attempt) {
         delay(7000)
-        if(g.loginScan) { g.loginScan=false; error("FlowID не узнал лицо. Введите PIN") }
+        if(g.loginScan && attempt==g.faceTries) { g.loginScan=false; error("FlowID не узнал лицо. Введите PIN") }
     }
-    DisposableEffect(g) {
+    DisposableEffect(g,attempt) {
         val closed=AtomicBoolean(false)
         val worker=Executors.newSingleThreadExecutor()
         val future=ProcessCameraProvider.getInstance(host)
@@ -39,7 +40,7 @@ private fun ImageProxy.sample():FaceSample? {
             .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
         fun finish(match:Boolean) {
             host.mainExecutor.execute {
-                if(closed.get() || !g.loginScan || !g.foreground || !g.locked || g.faceSession) return@execute
+                if(closed.get() || attempt!=g.faceTries || !g.loginScan || !g.foreground || !g.locked || g.faceSession) return@execute
                 g.loginScan=false
                 if(match) {
                     g.clearFaceTries()
@@ -54,9 +55,10 @@ private fun ImageProxy.sample():FaceSample? {
                 val camera=future.get()
                 provider=camera
                 val matcher=FaceMatch(parseViews(Vault.decrypt(requireNotNull(g.prefs.getString("face",null)))))
+                val gate=FrameGate()
                 analysis.setAnalyzer(worker) { image ->
                     try {
-                        if(!closed.get()) {
+                        if(!closed.get() && gate.accept(image.imageInfo.timestamp)) {
                             FaceEngine.prepare(host)
                             if(matcher.accept(image.sample())) finish(true)
                         }

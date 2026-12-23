@@ -23,12 +23,12 @@ open class FlowWidget:AppWidgetProvider() {
             return
         }
         when(intent.action) {
-            Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED -> refresh(context)
+            Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_MY_PACKAGE_REPLACED -> refresh(context,javaClass)
             else -> super.onReceive(context,intent)
         }
     }
-    override fun onUpdate(c:Context,m:AppWidgetManager,ids:IntArray) = refresh(c)
-    override fun onAppWidgetOptionsChanged(c:Context,m:AppWidgetManager,id:Int,opts:Bundle) = refresh(c)
+    override fun onUpdate(c:Context,m:AppWidgetManager,ids:IntArray) = refresh(c,javaClass)
+    override fun onAppWidgetOptionsChanged(c:Context,m:AppWidgetManager,id:Int,opts:Bundle) = refresh(c,javaClass)
 
     companion object {
         private const val HIDE="personal.flow.HIDE_WIDGETS"
@@ -41,12 +41,13 @@ open class FlowWidget:AppWidgetProvider() {
             c.getSharedPreferences("widgets",0).edit().putBoolean("visible",show).apply()
             refresh(c)
         }
-        fun refresh(c:Context) {
+        fun refresh(c:Context,only:Class<out FlowWidget>?=null) {
             val manager=AppWidgetManager.getInstance(c) ?: return
             val now=ZonedDateTime.now()
             val data by lazy { Store.get(c).data }
             val show=visible(c)
             for((provider,tile) in providers) {
+                if(only!=null && provider!=only) continue
                 val ids=manager.getAppWidgetIds(ComponentName(c,provider))
                 if(ids.isEmpty()) continue
                 val d=data

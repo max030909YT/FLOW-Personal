@@ -143,7 +143,7 @@ class Store private constructor(context: Context): SQLiteOpenHelper(context.appl
         write(Vault.encrypt(encode(next)))
         val reschedule = next.recurring != data.recurring
         data = next
-        runCatching { FlowWidget.refresh(app) }
+        if(widgetsChanged(current,next)) runCatching { FlowWidget.refresh(app) }
         if(reschedule) runCatching { PaymentReminder.schedule(app,next) }
         if(next.budgets.isNotEmpty()) runCatching { notifyLimits(app,next,MonthlyPlan(next)) }
     }

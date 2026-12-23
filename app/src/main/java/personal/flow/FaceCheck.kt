@@ -59,3 +59,14 @@ internal class FaceMatch(private val views:List<FloatArray>) {
         return hits>=3
     }
 }
+
+// CameraX timestamps are monotonic nanoseconds within one camera session.
+internal class FrameGate {
+    private var last:Long?=null
+    fun accept(stamp:Long):Boolean {
+        val prior=last
+        if(prior!=null && stamp-prior<80_000_000L) return false
+        last=stamp
+        return true
+    }
+}

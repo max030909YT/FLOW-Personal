@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -149,27 +150,23 @@ import java.util.Locale
         }
     }
 }
-private data class ChartPoint(val time: Long, val value: Long)
-private fun balancePoints(d: FlowData, since: Long, account: Account?): List<ChartPoint> {
-    val accounts=if(account==null) d.accounts else listOf(account)
-    val now=System.currentTimeMillis()
-    val entries=d.entries.filter { !it.hidden && it.date<=now }.sortedBy { it.date }
-    fun change(e: Entry) = accounts.sumOf { delta(e,it.id) }
-    var value=accounts.sumOf { it.opening }+entries.filter { it.date<since }.sumOf { change(it) }
-    val points=mutableListOf(ChartPoint(since,value))
-    entries.filter { it.date>=since }.forEach {
-        val change=change(it)
-        if(change!=0L) { value+=change; points.add(ChartPoint(it.date,value)) }
-    }
-    if(points.size>1) points[0]=points.first().copy(time=points[1].time)
-    return points
-}
 private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault())
     .format(DateTimeFormatter.ofPattern("d MMM",Locale.forLanguageTag("ru-RU")))
 
 @Composable fun BalanceChart(d: FlowData, period: String, account: Account? = null) {
     val since=startOf(period)
-    val points=balancePoints(d,since,account)
+    var clock by remember(d.entries) { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(d.entries,clock) {
+        val next=d.entries.asSequence().map { it.date }.filter { it>clock }.minOrNull()
+        if(next!=null) {
+            kotlinx.coroutines.delay((next-System.currentTimeMillis()).coerceAtLeast(1L))
+            clock=System.currentTimeMillis()
+        }
+    }
+    val series=remember(d.entries,d.accounts,since,account,clock) { balanceSeries(d,since,account,clock) }
+    val points=series.points
+    var pixels by remember { mutableIntStateOf(1) }
+    val indices=remember(series,pixels) { chartIndices(points,pixels) }
     val changed=points.size>1
     var focus by remember(points,period,account?.id,d.hideAmounts) { mutableIntStateOf(-1) }
     var held by remember(points,period,account?.id,d.hideAmounts) { mutableStateOf(false) }
@@ -206,19 +203,19 @@ private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDef
     val summary=if(d.hideAmounts) "График скрыт" else if(!changed) "Нет изменений баланса за период" else
         "Баланс за период: с ${money(points.first().value,d.currency)} до ${money(points.last().value,d.currency)}"
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(4.dp)) {
-        Box(Modifier.fillMaxWidth().height(116.dp).then(inspect).semantics { contentDescription=summary },contentAlignment=Alignment.Center) {
+        Box(Modifier.fillMaxWidth().height(116.dp).onSizeChanged { pixels=it.width.coerceAtLeast(1) }.then(inspect).semantics { contentDescription=summary },contentAlignment=Alignment.Center) {
             Canvas(Modifier.fillMaxSize()) {
                 val w=size.width; val h=size.height
                 for(i in 1..3) drawLine(neutral.copy(alpha=.08f),Offset(0f,h*i/4),Offset(w,h*i/4),1.dp.toPx())
                 if(changed && !d.hideAmounts) {
-                    val low=points.minOf { it.value }.toDouble()
-                    val span=(points.maxOf { it.value }.toDouble()-low).coerceAtLeast(1.0)
+                    val low=series.low
+                    val span=series.span
                     // Each balance change occupies one interval, including simultaneous entries.
                     val count=segments.value.coerceAtMost(points.lastIndex.toFloat())
                     fun pos(index:Int,v: ChartPoint) = Offset((w-3.8.dp.toPx())*(index/count).coerceAtMost(1f),
                         (h*.88-(v.value-low)/span*h*.76).toFloat())
                     // Monotone cubic interpolation, with level tangents at turning points.
-                    val xy=points.mapIndexed(::pos)
+                    val xy=indices.map { pos(it,points[it]) }
                     fun slope(i:Int):Float {
                         val dx=xy[i+1].x-xy[i].x
                         return if(dx<=0f) 0f else (xy[i+1].y-xy[i].y)/dx
@@ -243,12 +240,17 @@ private fun shortDate(t: Long) = Instant.ofEpochMilli(t).atZone(ZoneId.systemDef
                         drawPath(curve,lineColor,style=stroke)
                     }
                     drawCircle(lineColor,3.8.dp.toPx(),xy.last())
-                    xy.getOrNull(focus)?.let { dot ->
-                        drawLine(textColor.copy(alpha=.36f),Offset(dot.x,0f),Offset(dot.x,h),1.dp.toPx())
-                        drawCircle(textColor,5.dp.toPx(),dot)
-                        drawCircle(cardColor,2.5.dp.toPx(),dot)
-                    }
                 }
+            }
+            if(changed && !d.hideAmounts) Canvas(Modifier.fillMaxSize()) {
+                val index=focus
+                val point=points.getOrNull(index) ?: return@Canvas
+                val x=(size.width-3.8.dp.toPx())*(index/segments.value.coerceAtMost(points.lastIndex.toFloat())).coerceAtMost(1f)
+                val y=(size.height*.88-(point.value-series.low)/series.span*size.height*.76).toFloat()
+                val dot=Offset(x,y)
+                drawLine(textColor.copy(alpha=.36f),Offset(x,0f),Offset(x,size.height),1.dp.toPx())
+                drawCircle(textColor,5.dp.toPx(),dot)
+                drawCircle(cardColor,2.5.dp.toPx(),dot)
             }
             if(!changed || d.hideAmounts) Text(if(d.hideAmounts) "Суммы скрыты" else "Нет изменений за период",
                 color=muted,fontSize=13.sp)

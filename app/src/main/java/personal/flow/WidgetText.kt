@@ -49,3 +49,11 @@ internal fun widgetText(tile:Tile,d:FlowData,show:Boolean,now:ZonedDateTime):Wid
         }
     }
 }
+
+internal fun widgetsChanged(old:FlowData,new:FlowData):Boolean {
+    if(old.light!=new.light || old.hideAmounts!=new.hideAmounts || old.name.isBlank()!=new.name.isBlank()) return true
+    if(new.hideAmounts) return false
+    return old.entries!=new.entries || old.accounts!=new.accounts || old.currency!=new.currency ||
+        old.goals!=new.goals || old.recurring!=new.recurring || old.budgets!=new.budgets ||
+        old.reserve!=new.reserve || old.reservePercent!=new.reservePercent
+}
