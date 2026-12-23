@@ -131,7 +131,11 @@ internal fun flowColors(d:FlowData):ColorScheme {
     val d=store.data
     val colors=flowColors(d)
     var tab by LocalGuard.current.tabState
-    var section by remember { mutableStateOf(if(showBrief) "Аналитика" else "Обзор") }
+    val widgetIntent=LocalGuard.current.host.intent
+    val tile=remember { Tile.entries.find { it.name==widgetIntent.getStringExtra("widget") } }
+    LaunchedEffect(widgetIntent) { widgetIntent.removeExtra("widget") }
+    var section by remember { mutableStateOf(if(showBrief) "Аналитика" else if(tile==Tile.SAVINGS) "Обзор" else tile?.section ?: "Обзор") }
+    LaunchedEffect(tile) { if(tile==Tile.SAVINGS) tab="Накопления" }
     var form by remember { mutableStateOf<Form?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
     var selectedAccount by remember { mutableStateOf("") }

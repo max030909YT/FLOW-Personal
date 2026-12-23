@@ -1,0 +1,22 @@
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_glass">
+    <LinearLayout android:orientation="vertical" android:paddingHorizontal="15dp" android:paddingVertical="10dp"
+        android:layout_width="match_parent" android:layout_height="match_parent">
+        <LinearLayout android:gravity="center_vertical" android:layout_width="match_parent" android:layout_height="32dp">
+            <TextView android:id="@+id/widgetTitle" android:layout_width="0dp" android:layout_weight="1" android:layout_height="match_parent"
+                android:gravity="center_vertical" android:text="FLOW" android:includeFontPadding="false" android:textColor="#FAFAFC" android:fontFamily="sans-serif-medium"
+                android:maxLines="2" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="16sp" android:autoSizeStepGranularity="1sp"/>
+            <ImageView android:id="@+id/widgetMark" android:layout_width="20dp" android:layout_height="20dp" android:src="@drawable/widget_mark"/>
+        </LinearLayout>
+        <TextView android:id="@+id/widgetAmount" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+            android:gravity="center_vertical" android:text="••••" android:textColor="#FFFFFF" android:letterSpacing="-0.035"
+            android:maxLines="1" android:ellipsize="end" android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="44sp" android:autoSizeStepGranularity="1sp"/>
+        <TextView android:id="@+id/widgetNote" android:layout_width="match_parent" android:layout_height="32dp"
+            android:gravity="center_vertical" android:text="Суммы скрыты" android:textColor="#E1E3E9" android:maxLines="2" android:ellipsize="end"
+            android:autoSizeTextType="uniform" android:autoSizeMinTextSize="10sp" android:autoSizeMaxTextSize="14sp" android:autoSizeStepGranularity="1sp"/>
+    </LinearLayout>
+    <ImageButton android:id="@+id/widgetHide" android:layout_width="48dp" android:layout_height="48dp" android:layout_gravity="end|top"
+        android:padding="14dp" android:background="@android:color/transparent" android:src="@drawable/widget_eye"
+        android:visibility="gone" android:contentDescription="Скрыть суммы на всех виджетах"/>
+</FrameLayout>

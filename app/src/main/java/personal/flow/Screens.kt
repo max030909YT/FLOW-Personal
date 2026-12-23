@@ -396,6 +396,22 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
             TextButton(onClick=addBank) { Text("Добавить банк") }
         }
         CardBox {
+            Heading("Виджеты")
+            val prefs=guard.host.getSharedPreferences("widgets",0)
+            var show by remember { mutableStateOf(FlowWidget.visible(guard.host)) }
+            DisposableEffect(prefs) {
+                val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener { _,_ -> show=FlowWidget.visible(guard.host) }
+                prefs.registerOnSharedPreferenceChangeListener(listener)
+                onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+            }
+            SettingSwitch("Суммы на рабочем столе",show) { enable ->
+                if(enable) sensitive { FlowWidget.visibility(guard.host,true) }
+                else FlowWidget.visibility(guard.host,false)
+            }
+            Text(if(d.hideAmounts) "Суммы скрыты в FLOW и на виджетах." else
+                "Добавьте виджет FLOW через меню рабочего стола. Суммы видны без входа в приложение. Нажмите глаз, чтобы скрыть их на всех виджетах.",color=muted,fontSize=13.sp,lineHeight=18.sp)
+        }
+        CardBox {
             Heading("Оформление")
             SettingRow("Тема",if(d.light) "Светлая" else "Тёмная",light)
             HorizontalDivider(color=muted.copy(alpha=.18f))

@@ -131,6 +131,7 @@ class Store private constructor(context: Context): SQLiteOpenHelper(context.appl
     @Synchronized fun restore(snapshot:FlowData) {
         write(Vault.encrypt(encode(snapshot)))
         data=snapshot
+        runCatching { FlowWidget.visibility(app,false) }
         runCatching { PaymentReminder.schedule(app,snapshot) }
     }
     override fun onCreate(db: SQLiteDatabase) { db.execSQL("CREATE TABLE state (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)") }
@@ -142,6 +143,7 @@ class Store private constructor(context: Context): SQLiteOpenHelper(context.appl
         write(Vault.encrypt(encode(next)))
         val reschedule = next.recurring != data.recurring
         data = next
+        runCatching { FlowWidget.refresh(app) }
         if(reschedule) runCatching { PaymentReminder.schedule(app,next) }
         if(next.budgets.isNotEmpty()) runCatching { notifyLimits(app,next,MonthlyPlan(next)) }
     }
