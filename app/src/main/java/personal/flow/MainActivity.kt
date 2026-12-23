@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
@@ -77,12 +78,12 @@ fun today() = dateText(System.currentTimeMillis())
 private val bg = Color(0xFF1C1D20)
 private val panel = Color(0xFF25272A)
 private val surface = Color(0xFF303236)
-private val muted = Color(0xFFA3A5AA)
 private var isLight = false
-private val pageColor get() = if(isLight) Color(0xFFF2F3F4) else bg
-private val cardColor get() = if(isLight) Color.White else panel
-private val subColor get() = if(isLight) Color(0xFFE5E8EA) else surface
-private val textColor get() = if(isLight) Color(0xFF15171A) else Color.White
+internal val muted get() = if(isLight) Color(0xFF575A61) else Color(0xFFAEB0B5)
+internal val pageColor get() = if(isLight) Color(0xFFF2F3F4) else bg
+internal val cardColor get() = if(isLight) Color.White else panel
+internal val subColor get() = if(isLight) Color(0xFFE5E8EA) else surface
+internal val textColor get() = if(isLight) Color(0xFF15171A) else Color(0xFFF5F5F7)
 private val accent get() = if(isLight) Color(0xFF242529) else Color.White
 private fun amount(d: FlowData, n: Long) = if(d.hideAmounts) "••••••" else money(n,d.currency)
 private fun kindName(k: String) = mapOf("IN" to "Доход","OUT" to "Расход","TRANSFER" to "Перевод",
@@ -114,42 +115,18 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
         dismissButton={ TextButton(onClick=close) { Text("Отмена") } })
 }
 @Composable fun CardBox(modifier: Modifier = Modifier, content: @Composable ColumnScope.()->Unit) {
-    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(cardColor)
-        .border(1.dp, if(isLight) Color(0xFFD8DDE0) else Color(0xFF282B30),RoundedCornerShape(24.dp))
-        .padding(18.dp), verticalArrangement=Arrangement.spacedBy(10.dp), content=content)
+    Column(modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(cardColor)
+        .border(1.dp,muted.copy(alpha=.12f),RoundedCornerShape(20.dp))
+        .padding(16.dp), verticalArrangement=Arrangement.spacedBy(10.dp), content=content)
 }
-@Composable fun Label(s: String) { Text(s,color=muted,fontSize=12.sp,letterSpacing=1.sp,fontWeight=FontWeight.Medium) }
-@Composable fun Heading(s: String) { Text(s,color=textColor,fontSize=22.sp,fontWeight=FontWeight.SemiBold) }
-@Composable fun LineChart(values: List<Long>, modifier: Modifier = Modifier) {
-    val neutral=if(isLight) Color(0xFF55575B) else Color(0xFFDBDDE0)
-    Canvas(modifier.fillMaxWidth().height(100.dp)) {
-        for(i in 1..3) drawLine(neutral.copy(alpha=.10f),Offset(0f,size.height*i/4),
-            Offset(size.width,size.height*i/4),1.dp.toPx())
-        if(values.size < 2) {
-            drawLine(neutral.copy(alpha=.55f),Offset(0f,size.height*.65f),Offset(size.width,size.height*.65f),1.5.dp.toPx())
-        } else {
-            val low=values.minOrNull()!!.toDouble()
-            val span=max(1.0,values.maxOrNull()!!.toDouble()-low)
-            val points=values.mapIndexed { i,v -> Offset(size.width*i/(values.size-1),size.height*.9f-((v-low)/span*size.height*.75).toFloat()) }
-            for(i in 1 until points.size) {
-                val a=values[i-1].toDouble()
-                val b=values[i].toDouble()
-                val color=when {
-                    a>0 && (a-b)/a>0.15 -> Color(0xFFFF625B)
-                    b>a -> Color(0xFF50D48A)
-                    else -> neutral
-                }
-                val p=Path().apply { moveTo(points[i-1].x,points[i-1].y); lineTo(points[i].x,points[i].y) }
-                drawPath(p,color,style=Stroke(width=2.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round))
-            }
-        }
-    }
-}
+@Composable fun Label(s: String) { Text(s,color=muted,fontSize=14.sp,fontWeight=FontWeight.Medium) }
+@Composable fun Heading(s: String) { Text(s,color=textColor,fontSize=20.sp,fontWeight=FontWeight.SemiBold) }
 @Composable fun FlowChip(selected: Boolean, click: ()->Unit, label: String, compact: Boolean = false) {
     val shape=RoundedCornerShape(50)
     Box(Modifier.clip(shape).background(if(selected) subColor else Color.Transparent)
         .border(1.dp,if(selected) muted.copy(alpha=.38f) else Color.Transparent,shape)
-        .clickable(onClick=click).padding(horizontal=if(compact) 8.dp else 14.dp,vertical=7.dp)) {
+        .heightIn(min=48.dp).clickable(onClick=click).padding(horizontal=if(compact) 8.dp else 14.dp,vertical=7.dp),
+        contentAlignment=Alignment.Center) {
         Text(label,color=if(selected) textColor else textColor.copy(alpha=.62f),
             fontSize=if(compact) 12.sp else 13.sp,fontWeight=if(selected) FontWeight.SemiBold else FontWeight.Medium)
     }
@@ -178,6 +155,13 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
     var filterCat by remember { mutableStateOf("Все категории") }
     var filterKind by remember { mutableStateOf("Все типы") }
     var period by remember { mutableStateOf("Месяц") }
+    val goBack = {
+        if(tab!="Финансы") { tab="Финансы"; section="Обзор" }
+        else if(selectedAccount.isNotBlank()) selectedAccount=""
+        else section="Обзор"
+    }
+    val nested=tab=="Финансы" && section!="Обзор"
+    BackHandler(enabled=nested || tab!="Финансы",onBack=goBack)
     fun change(f: (FlowData)->FlowData) = store.update(f)
     fun positive(s: String) = minor(s)?.takeIf { it > 0 && it <= 100_000_000_000L }
     fun addGoal() {
@@ -232,24 +216,14 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
                         backdrop.record { this@drawWithContent.drawContent() }
                         drawLayer(backdrop)
                     }) {
-                Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                    FlowMark(textColor)
-                    Spacer(Modifier.width(10.dp))
-                    Text("FLOW",color=textColor,fontSize=23.sp,fontWeight=FontWeight.SemiBold,letterSpacing=2.sp)
-                    Text(" / PERSONAL",color=muted,fontSize=11.sp,letterSpacing=2.sp)
-                    Spacer(Modifier.weight(1f))
-                    VisibilityButton(d.hideAmounts,muted) { change { it.copy(hideAmounts=!it.hideAmounts) } }
+                ScreenTopBar(if(nested) section else tab,if(nested) goBack else null,d.hideAmounts) {
+                    change { it.copy(hideAmounts=!it.hideAmounts) }
                 }
                 Box(Modifier.weight(1f)) {
                     when(tab) {
                         "Финансы" -> Column {
-                            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=16.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                                listOf("Обзор","Счета","Операции","Аналитика","Планы").forEach { s ->
-                                    FlowChip(section==s,{ section=s; selectedAccount="" },s,compact=true)
-                                }
-                            }
                             when(section) {
-                                "Обзор" -> Overview(d,period,{period=it},{ section="Счета" },{ section="Планы" },{ section="Аналитика" })
+                                "Обзор" -> Overview(d,period,{period=it},{ section=it; selectedAccount="" },{ tab="Профиль" })
                                 "Счета" -> AccountsView(d,selectedAccount,{selectedAccount=it},{
                                     val a=it
                                     form=Form("Сверка баланса",listOf(Field("Фактический баланс",inputMoney(balance(a,d.entries)),number=true))) { v ->
@@ -263,7 +237,7 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
                                             change { it.copy(entries=it.entries+Entry(account=a.id,title="Пополнение наличных",amount=n,kind="IN",category="Прочее")) }; null
                                         }
                                     }
-                                },{ a -> change { it.copy(mainAccount=a.id) } })
+                                },{ a -> change { it.copy(mainAccount=a.id) } },::editEntry)
                                 "Операции" -> OperationsView(d,filterBank,{filterBank=it},filterCat,{filterCat=it},filterKind,{filterKind=it},
                                     { e -> if(e.hidden) change { x -> x.copy(entries=x.entries.map { if(it.id==e.id) it.copy(hidden=false,review=true) else it }) } else editEntry(e) })
                                 "Аналитика" -> AnalyticsView(d,period,{period=it})
@@ -306,12 +280,15 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
                                     val n=minor(v[1])
                                     if(n==null) "Введите баланс" else { change { it.copy(accounts=it.accounts+Account(name=v[0],opening=n)) }; null }
                                 }
-                            },exportExcel)
+                            },exportExcel,{ enabled -> change { it.copy(simpleGlass=enabled) } })
                     }
                 }
                 }
                 Box(Modifier.align(Alignment.BottomCenter)) {
-                    GlassNavigation(backdrop,origin,tab,d.light) { tab=it }
+                                GlassNavigation(backdrop,origin,tab,d.light,d.simpleGlass) {
+                                    if(it=="Финансы" && tab==it) { section="Обзор"; selectedAccount="" }
+                                    tab=it
+                                }
                 }
                 }
             }

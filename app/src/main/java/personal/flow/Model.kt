@@ -41,7 +41,7 @@ data class FlowData(val name: String = "", val age: Int = 0, val currency: Strin
     val recurring: List<Recurring> = emptyList(), val reserve: Long = 0,
     val reservePercent: Boolean = false, val categories: List<String> = defaults,
     val light: Boolean = false, val compact: Boolean = false, val hideAmounts: Boolean = false,
-    val mainAccount: String = "", val rules: Map<String,String> = emptyMap())
+    val mainAccount: String = "", val rules: Map<String,String> = emptyMap(), val simpleGlass: Boolean = false)
 
 fun delta(e: Entry, account: String): Long {
     if (e.hidden || e.kind == "CANCEL") return 0
@@ -72,7 +72,7 @@ private fun <T> JSONObject.list(key: String, f: (JSONObject)->T): List<T> {
 fun encode(d: FlowData): String = obj(
     "name" to d.name, "age" to d.age, "currency" to d.currency, "reserve" to d.reserve,
     "percent" to d.reservePercent, "light" to d.light, "compact" to d.compact, "hide" to d.hideAmounts,
-    "main" to d.mainAccount, "categories" to JSONArray(d.categories), "rules" to JSONObject(d.rules),
+    "main" to d.mainAccount, "categories" to JSONArray(d.categories), "rules" to JSONObject(d.rules), "simpleGlass" to d.simpleGlass,
     "accounts" to arr(d.accounts) { obj("id" to it.id,"name" to it.name,"opening" to it.opening) },
     "entries" to arr(d.entries) { obj("id" to it.id,"account" to it.account,"title" to it.title,"amount" to it.amount,
         "kind" to it.kind,"category" to it.category,"date" to it.date,"review" to it.review,"source" to it.source,"to" to it.to,"hidden" to it.hidden) },
@@ -95,7 +95,7 @@ fun decode(s: String): FlowData {
         j.optLong("reserve"),j.optBoolean("percent"),
         if(cats == null) defaults else (0 until cats.length()).map { cats.getString(it) },
         j.optBoolean("light"),j.optBoolean("compact"),j.optBoolean("hide"),j.optString("main"),
-        rules.keys().asSequence().associateWith { rules.getString(it) })
+        rules.keys().asSequence().associateWith { rules.getString(it) },j.optBoolean("simpleGlass"))
 }
 class Store private constructor(context: Context): SQLiteOpenHelper(context.applicationContext,"flow.db",null,1) {
     var data by mutableStateOf(FlowData())

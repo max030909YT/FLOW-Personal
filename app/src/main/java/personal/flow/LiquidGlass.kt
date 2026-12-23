@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -32,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.IconButton
 import kotlin.math.min
 
@@ -83,8 +85,9 @@ half4 main(float2 p) {
 
 @Composable private fun Modifier.lens(radiusDp: Float, light: Boolean, lightPosition: Float = -0.6f, frosted: Boolean = false): Modifier {
     val shader = remember { runCatching { RuntimeShader(LENS) }.getOrNull() }
+    if(shader==null) return this.background(cardColor)
     return this.graphicsLayer {
-        if (shader != null && size.width > 1f && size.height > 1f) {
+        if (size.width > 1f && size.height > 1f) {
             shader.setFloatUniform("resolution", size.width, size.height)
             shader.setFloatUniform("radius", radiusDp.dp.toPx())
             shader.setFloatUniform("thickness", 15.dp.toPx())
@@ -99,45 +102,33 @@ half4 main(float2 p) {
     }
 }
 
-@Composable fun GlassHero(light: Boolean, content: @Composable ColumnScope.()->Unit) {
-    val shape = RoundedCornerShape(32.dp)
-    Box(Modifier.fillMaxWidth().clip(shape).border(1.dp,Color.White.copy(alpha=if(light) .35f else .17f),shape)) {
-        Canvas(Modifier.matchParentSize().lens(32f,light)) {
-            val w=size.width
-            val h=size.height
-            val base=if(light) listOf(Color(0xFFE9EAEC),Color(0xFFD8DADD),Color(0xFFF3F3F4))
-                else listOf(Color(0xFF35373B),Color(0xFF25272A),Color(0xFF1E2023))
-            drawRect(Brush.linearGradient(base,Offset(0f,0f),Offset(w,h)))
-            drawRect(Brush.radialGradient(listOf(Color.White.copy(alpha=.095f),Color.Transparent),
-                Offset(w*.88f,-h*.25f),w*.85f))
-        }
-        Column(Modifier.fillMaxWidth().padding(22.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=content)
-    }
-}
-
-@Composable fun GlassNavigation(backdrop: GraphicsLayer, origin: Offset, selected: String, light: Boolean, select: (String)->Unit) {
+@Composable fun GlassNavigation(backdrop: GraphicsLayer, origin: Offset, selected: String, light: Boolean,
+    simple: Boolean, select: (String)->Unit) {
     val tabs=listOf("Финансы","Накопления","Профиль")
+    val motion=remember { android.animation.ValueAnimator.areAnimatorsEnabled() }
     val lightX by animateFloatAsState(-.8f+tabs.indexOf(selected).coerceAtLeast(0)*.8f,
-        animationSpec=tween(300),label="Glass light")
+        animationSpec=if(motion) tween(220) else androidx.compose.animation.core.snap(),label="Glass light")
     var position by remember { mutableStateOf(Offset.Zero) }
     val shape=RoundedCornerShape(32.dp)
-    Box(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=12.dp).height(70.dp)
+    Box(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp).heightIn(min=64.dp)
         .onGloballyPositioned { position=it.positionInRoot() }.clip(shape)
-        .border(1.dp,Color.White.copy(alpha=if(light) .4f else .22f),shape)) {
+        .border(1.dp,muted.copy(alpha=if(simple) .45f else .26f),shape)) {
         // The recorded application layer is sampled below the navigation. Labels remain sharp.
-        Box(Modifier.matchParentSize().lens(32f,light,lightX,frosted=true).drawWithContent {
+        if(simple) Box(Modifier.matchParentSize().background(cardColor))
+        else Box(Modifier.matchParentSize().lens(32f,light,lightX,frosted=true).drawWithContent {
             translate(origin.x-position.x,origin.y-position.y) { drawLayer(backdrop) }
         })
-        Row(Modifier.fillMaxSize().padding(5.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
-            tabs.forEachIndexed { index,name ->
+        Row(Modifier.fillMaxWidth().padding(4.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
+            tabs.forEach { name ->
                 val active=selected==name
-                Column(Modifier.weight(1f).fillMaxHeight().clip(RoundedCornerShape(26.dp))
-                    .background(Color.White.copy(alpha=if(active && !light) .14f else if(active) .6f else 0f))
-                    .clickable { select(name) },horizontalAlignment=Alignment.CenterHorizontally,
+                Column(Modifier.weight(1f).heightIn(min=56.dp).clip(RoundedCornerShape(26.dp))
+                    .background(if(active) subColor.copy(alpha=.86f) else Color.Transparent)
+                    .selectable(selected=active,role=Role.Tab,onClick={ select(name) }).padding(horizontal=4.dp,vertical=5.dp),
+                    horizontalAlignment=Alignment.CenterHorizontally,
                     verticalArrangement=Arrangement.Center) {
-                    val ink=if(light) Color(0xFF202124) else Color.White
-                    TabGlyph(index,ink.copy(alpha=if(active) 1f else .58f))
-                    Text(name,color=ink.copy(alpha=if(active) 1f else .65f),fontSize=11.sp,
+                    val ink=textColor
+                    FlowSymbol(name,if(active) ink else muted,Modifier.size(22.dp))
+                    Text(name,color=if(active) ink else muted,fontSize=12.sp,
                         fontWeight=if(active) FontWeight.SemiBold else FontWeight.Medium)
                 }
             }
