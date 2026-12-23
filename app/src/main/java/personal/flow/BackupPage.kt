@@ -23,7 +23,8 @@ internal fun readArchive(text:String):FlowData {
 
 @Composable internal fun SecureRoot(g:Guard,store:Store,content:@Composable ()->Unit) {
     CompositionLocalProvider(LocalGuard provides g) {
-        if(!g.locked && g.panel.isEmpty()) content()
+        if(g.locked) Login(g,store.data.name)
+        else if(g.panel.isEmpty()) content()
         else MaterialTheme(colorScheme=darkColorScheme(primary=androidx.compose.ui.graphics.Color.White)) {
             fun close() { g.panel=""; g.restoreUri=null; g.notice="" }
             BackHandler(!g.locked) { close() }
@@ -32,7 +33,7 @@ internal fun readArchive(text:String):FlowData {
                     verticalArrangement=Arrangement.spacedBy(14.dp)) {
                     if(!g.locked) TextButton(onClick={close()}) { Text("Назад") }
                     key(g.locked,g.panel) {
-                        if(g.locked || g.panel=="pin") GuardPage(g)
+                        if(g.panel=="pin") GuardPage(g)
                         else BackupPage(g,store)
                     }
                 }

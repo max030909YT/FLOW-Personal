@@ -93,8 +93,8 @@ internal class Guard(val host:MainActivity) {
     var pin by remember { mutableStateOf("") }
     var repeat by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
-    val unlock=g.locked
-    Text(if(unlock) "Вход в FLOW" else "Безопасность",style=MaterialTheme.typography.headlineSmall)
+
+    Text("Безопасность",style=MaterialTheme.typography.headlineSmall)
     Secret("PIN · 4 цифры",pin,true) { pin=it }
     if(!g.active) Secret("Повторите PIN",repeat,true) { repeat=it }
     if(error.isNotBlank()) Text(error)
@@ -106,12 +106,12 @@ internal class Guard(val host:MainActivity) {
             val issue=g.verify(pin)
             pin=""
             if(issue!=null) error=issue
-            else if(unlock) g.locked=false
+
             else { g.set(""); g.panel="" }
         }
-    }) { Text(if(unlock) "Войти" else if(g.active) "Отключить защиту по PIN" else "Установить PIN") }
-    if(unlock && g.biometric) OutlinedButton(onClick={ g.authenticate { error=it } }) { Text("Войти по биометрии") }
-    if(!unlock && g.active) {
+    }) { Text(if(g.active) "Отключить защиту по PIN" else "Установить PIN") }
+
+    if(g.active) {
         Text("Биометрия")
         Switch(g.biometric,onCheckedChange={
             if(it) g.authenticate(true) { error=it }
@@ -124,5 +124,5 @@ internal class Guard(val host:MainActivity) {
             }
         }
     }
-    if(!unlock) Text("Забытый PIN нельзя восстановить. Сохраните резервную копию с отдельным паролем.")
+    Text("Забытый PIN нельзя восстановить. Сохраните резервную копию с отдельным паролем.")
 }
