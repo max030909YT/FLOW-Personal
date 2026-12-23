@@ -2,3 +2,12 @@
 .kotlin/
 local.properties
 build/
+
+*.keystore
+*.jks
+*.apk
+*.aab
+keystore.properties
+signing.properties
+.env
+.idea/
