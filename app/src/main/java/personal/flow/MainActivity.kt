@@ -138,11 +138,10 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
             fontSize=if(compact) 12.sp else 13.sp,fontWeight=if(selected) FontWeight.SemiBold else FontWeight.Medium)
     }
 }
-@Composable fun FlowApp(store: Store, showBrief:Boolean, openAccess: ()->Unit, export: ()->Unit, exportExcel: ()->Unit) {
-    val d=store.data
+internal fun flowColors(d:FlowData):ColorScheme {
     isLight=d.light
     val ink=textColor
-    val colors=(if(d.light) lightColorScheme() else darkColorScheme()).copy(
+    return (if(d.light) lightColorScheme() else darkColorScheme()).copy(
         primary=accent,onPrimary=if(d.light) Color.White else bg,primaryContainer=subColor,onPrimaryContainer=ink,
         secondary=accent,onSecondary=if(d.light) Color.White else bg,secondaryContainer=subColor,onSecondaryContainer=ink,
         tertiary=accent,onTertiary=if(d.light) Color.White else bg,tertiaryContainer=subColor,onTertiaryContainer=ink,
@@ -153,7 +152,12 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
         surfaceContainerHigh=subColor,surfaceContainerHighest=subColor,
         error=ink,errorContainer=subColor,onError=pageColor,onErrorContainer=ink,
         inverseSurface=ink,inverseOnSurface=pageColor,inversePrimary=pageColor)
-    var tab by remember { mutableStateOf("Финансы") }
+}
+
+@Composable fun FlowApp(store: Store, showBrief:Boolean, openAccess: ()->Unit, export: ()->Unit, exportExcel: ()->Unit) {
+    val d=store.data
+    val colors=flowColors(d)
+    var tab by LocalGuard.current.tabState
     var section by remember { mutableStateOf(if(showBrief) "Аналитика" else "Обзор") }
     var form by remember { mutableStateOf<Form?>(null) }
     var info by remember { mutableStateOf<String?>(null) }
@@ -301,10 +305,7 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
                                 }
                             }
                         }
-                        else -> if(LocalGuard.current.faceSession) {
-                            val guard=LocalGuard.current
-                            LaunchedEffect(Unit) { guard.locked=true }
-                        } else ProfileView(d,openAccess,export,
+                        else -> ProfileView(d,openAccess,export,
                             { change { it.copy(light=!it.light) } },{ change { it.copy(compact=!it.compact) } },{
                                 form=Form("Защищённый резерв",listOf(Field("Способ",if(d.reservePercent) "Процент" else "Сумма",listOf("Сумма","Процент")),
                                     Field("Значение",if(d.reservePercent) d.reserve.toString() else inputMoney(d.reserve),number=true))) { v ->

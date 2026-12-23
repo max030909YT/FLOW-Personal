@@ -373,11 +373,19 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
             Column { Heading(d.name); Label("Личный профиль · "+d.currency) }
         }
         val guard=LocalGuard.current
-        CardBox {
+        var pending by remember { mutableStateOf<(() -> Unit)?>(null) }
+        fun sensitive(action:()->Unit) {
+            if(guard.faceSession) pending=action else action()
+        }
+        pending?.let { action ->
+            PinConfirm(guard,"Подтвердите действие",onClose={pending=null}) { pending=null; action() }
+        }
+        ChartGlass(d) {
             Heading("Безопасность")
-            SettingRow("PIN и биометрия",if(guard.active) "Включено" else "Настроить") { guard.panel="pin" }
-            SettingRow("Создать копию","") { guard.panel="backup" }
-            SettingRow("Восстановить из копии","") { guard.panel="restore" }
+            SettingRow("Настройки входа",when { guard.face -> "FlowID"; guard.biometric -> "Биометрия"; guard.active -> "PIN"; else -> "Настроить" }) { guard.panel="pin" }
+            HorizontalDivider(color=muted.copy(alpha=.18f))
+            SettingRow("Создать копию","") { sensitive { guard.panel="backup" } }
+            SettingRow("Восстановить из копии","") { sensitive { guard.panel="restore" } }
             Text("CSV и Excel сохраняются без шифрования.",color=muted,fontSize=12.sp)
         }
         CardBox {
@@ -410,9 +418,9 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
         }
         CardBox {
             Heading("Данные")
-            SettingRow("Экспорт CSV","",export)
+            SettingRow("Экспорт CSV","") { sensitive(export) }
             HorizontalDivider(color=muted.copy(alpha=.18f))
-            SettingRow("Экспорт Excel","",exportExcel)
+            SettingRow("Экспорт Excel","") { sensitive(exportExcel) }
             HorizontalDivider(color=muted.copy(alpha=.18f))
             SettingRow("О хранении данных","",privacy)
         }

@@ -40,6 +40,7 @@ internal class Guard(val host:MainActivity) {
     var biometric by mutableStateOf(prefs.getBoolean("bio",false))
     var delay by mutableIntStateOf(prefs.getInt("delay",0))
     var notice by mutableStateOf("")
+    val tabState=mutableStateOf("Финансы")
     var panel by mutableStateOf("")
     var restoreUri by mutableStateOf<android.net.Uri?>(null)
     private var stopped:Long?=null
@@ -112,55 +113,6 @@ internal class Guard(val host:MainActivity) {
 
 @Composable internal fun Secret(label:String,value:String,pin:Boolean=false,change:(String)->Unit) {
     OutlinedTextField(value,{ if(!pin || PinPolicy.accepts(it)) change(it) },
-        label={Text(label)},singleLine=true,visualTransformation=PasswordVisualTransformation(),
+        modifier=Modifier.fillMaxWidth(),shape=androidx.compose.foundation.shape.RoundedCornerShape(18.dp),label={Text(label)},singleLine=true,visualTransformation=PasswordVisualTransformation(),
         keyboardOptions=KeyboardOptions(keyboardType=if(pin) KeyboardType.NumberPassword else KeyboardType.Password))
-}
-
-@Composable internal fun GuardPage(g:Guard) {
-    var pin by remember { mutableStateOf("") }
-    var repeat by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf("") }
-
-    Text("Безопасность",style=MaterialTheme.typography.headlineSmall)
-    Secret("PIN · 4 цифры",pin,true) { pin=it }
-    if(!g.active) Secret("Повторите PIN",repeat,true) { repeat=it }
-    if(error.isNotBlank()) Text(error)
-    Button(enabled=PinPolicy.complete(pin) && (g.active || PinPolicy.complete(repeat)),onClick={
-        if(!g.active) {
-            if(pin!=repeat) error="PIN не совпадает"
-            else { g.set(pin); pin=""; repeat=""; error="" }
-        } else {
-            val issue=g.verify(pin)
-            pin=""
-            if(issue!=null) error=issue
-
-            else { g.set(""); g.panel="" }
-        }
-    }) { Text(if(g.active) "Отключить защиту по PIN" else "Установить PIN") }
-
-    if(g.active) {
-        Text("FlowID · экспериментальный вход")
-        Text("На экране входа фронтальная камера запускается автоматически без видеопревью. Сравнение с зашифрованным шаблоном выполняется на устройстве. Фото не сохраняются. Защита от подмены фото или видео не проверена. Для изменения введите PIN выше.")
-        OutlinedButton(enabled=PinPolicy.complete(pin),onClick={
-            val issue=g.verify(pin)
-            pin="";error=issue.orEmpty()
-            if(issue==null) {
-                if(g.face) {
-                    if(g.prefs.edit().remove("face").commit()) g.face=false
-                } else g.scanning=true
-            }
-        }) { Text(if(g.face) "Удалить шаблон FlowID" else "Настроить FlowID") }
-        Text("Системная биометрия")
-        Switch(g.biometric,onCheckedChange={
-            if(it) g.authenticate(true) { error=it }
-            else { g.biometric=false; g.prefs.edit().putBoolean("bio",false).apply() }
-        })
-        Text("Блокировка после ухода из FLOW")
-        listOf(0,30,300).forEach { seconds ->
-            TextButton(onClick={ g.delay=seconds; g.prefs.edit().putInt("delay",seconds).apply() }) {
-                Text((if(g.delay==seconds) "✓ " else "")+when(seconds){0->"Сразу";30->"Через 30 секунд";else->"Через 5 минут"})
-            }
-        }
-    }
-    Text("Забытый PIN нельзя восстановить. Сохраните резервную копию с отдельным паролем.")
 }

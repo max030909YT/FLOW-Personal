@@ -7,7 +7,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.unit.*
 import kotlinx.coroutines.*
 
 internal fun readArchive(text:String):FlowData {
@@ -27,15 +28,21 @@ internal fun readArchive(text:String):FlowData {
             if(g.scanning) FlowId(g)
             else if(g.locked) Login(g,store.data.name)
             else if(g.panel.isEmpty()) content()
-            else MaterialTheme(colorScheme=darkColorScheme(primary=androidx.compose.ui.graphics.Color.White)) {
+            else MaterialTheme(colorScheme=flowColors(store.data)) {
                 fun close() { g.panel=""; g.restoreUri=null; g.notice="" }
                 BackHandler(!g.locked) { close() }
-                Surface(Modifier.fillMaxSize()) {
-                    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+                Surface(Modifier.fillMaxSize(),color=pageColor) {
+                    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(horizontal=16.dp,vertical=8.dp),
                         verticalArrangement=Arrangement.spacedBy(14.dp)) {
-                        if(!g.locked) TextButton(onClick={close()}) { Text("Назад") }
+                        Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
+                            IconButton(onClick={close()},modifier=Modifier.semantics { contentDescription="Назад" }) {
+                                FlowSymbol("Назад",textColor)
+                            }
+                            if(g.panel=="pin") Text("Настройки входа",fontSize=24.sp,
+                                fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
+                        }
                         key(g.locked,g.panel) {
-                            if(g.panel=="pin") GuardPage(g)
+                            if(g.panel=="pin") GuardPage(g,store.data)
                             else BackupPage(g,store)
                         }
                     }

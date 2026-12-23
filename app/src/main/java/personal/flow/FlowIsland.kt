@@ -61,7 +61,7 @@ import androidx.compose.ui.unit.*
     }
 }
 
-@Composable private fun ScanGlyph(tick:Float, sweep:Boolean) {
+@Composable internal fun ScanGlyph(tick:Float, sweep:Boolean) {
     val phase=remember { Animatable(0f) }
     LaunchedEffect(sweep) {
         if(sweep) phase.animateTo(1f,infiniteRepeatable(tween(840,easing=FastOutSlowInEasing),RepeatMode.Reverse))
