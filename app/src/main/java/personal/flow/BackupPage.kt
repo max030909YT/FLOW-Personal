@@ -1,0 +1,99 @@
+package personal.flow
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.*
+
+internal fun readArchive(text:String):FlowData {
+    val root=org.json.JSONObject(text)
+    for(field in listOf("accounts","entries","goals","budgets","recurring","categories")) root.getJSONArray(field)
+    val d=decode(text)
+    require(d.name.isNotBlank() && d.accounts.isNotEmpty())
+    require(d.goals.all { it.priority in 1..3 && it.percent in 0..100 && it.target>0 })
+    require(d.budgets.all { it.limit>0 && it.carry in 0..Long.MAX_VALUE-it.limit })
+    MonthlyPlan(d)
+    return d
+}
+
+@Composable internal fun SecureRoot(g:Guard,store:Store,content:@Composable ()->Unit) {
+    CompositionLocalProvider(LocalGuard provides g) {
+        if(!g.locked && g.panel.isEmpty()) content()
+        else MaterialTheme(colorScheme=darkColorScheme(primary=androidx.compose.ui.graphics.Color.White)) {
+            fun close() { g.panel=""; g.restoreUri=null; g.notice="" }
+            BackHandler(!g.locked) { close() }
+            Surface(Modifier.fillMaxSize()) {
+                Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+                    verticalArrangement=Arrangement.spacedBy(14.dp)) {
+                    if(!g.locked) TextButton(onClick={close()}) { Text("Назад") }
+                    key(g.locked,g.panel) {
+                        if(g.locked || g.panel=="pin") GuardPage(g)
+                        else BackupPage(g,store)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable private fun BackupPage(g:Guard,store:Store) {
+    val restore=g.panel=="restore"
+    var pass by remember { mutableStateOf("") }
+    var repeat by remember { mutableStateOf("") }
+    var preview by remember { mutableStateOf<FlowData?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    val scope=rememberCoroutineScope()
+    Text(if(restore) "Восстановление" else "Резервная копия",style=MaterialTheme.typography.headlineSmall)
+    Text("Файл FLOW содержит профиль, счета, операции, планы и цели. PIN и разрешения остаются на устройстве.")
+    if(g.notice.isNotBlank()) Text(g.notice)
+    val snapshot=preview
+    if(snapshot!=null) {
+        Text("Счетов · "+snapshot.accounts.size+"   Операций · "+snapshot.entries.size+"   Целей · "+snapshot.goals.size)
+        Text("Все текущие данные будут заменены. Отменить замену нельзя.")
+        Button(onClick={
+            runCatching { store.restore(snapshot) }.onSuccess {
+                preview=null; g.restoreUri=null; g.panel=""; g.notice=""
+                android.widget.Toast.makeText(g.host,"Данные восстановлены",android.widget.Toast.LENGTH_LONG).show()
+            }.onFailure { g.notice="Не удалось записать данные" }
+        }) { Text("Заменить текущие данные") }
+        return
+    }
+    if(restore && g.restoreUri==null) {
+        Button(onClick={ g.host.openBackup.launch(arrayOf("*/*")) }) { Text("Выбрать файл FLOW") }
+        return
+    }
+    Secret("Пароль копии",pass) { pass=it }
+    if(!restore) {
+        Secret("Подтвердите пароль",repeat) { repeat=it }
+        Text("Минимум 12 символов. Без пароля копию открыть нельзя.")
+    }
+    Button(enabled=!busy && pass.length>=12 && (restore || pass==repeat),onClick={
+        busy=true
+        val password=pass
+        val uri=g.restoreUri
+        val data=store.data
+        g.notice=""
+        scope.launch {
+            try {
+                if(restore) {
+                    preview=withContext(Dispatchers.IO) {
+                        val bytes=g.host.contentResolver.openInputStream(requireNotNull(uri))!!.use { it.readNBytes(Archive.maxSize+1) }
+                        readArchive(Archive.unpack(password,bytes))
+                    }
+                } else {
+                    g.host.archiveBytes=withContext(Dispatchers.Default) { Archive.pack(password,encode(data)) }
+                    g.host.saveBackup.launch("FLOW-"+java.time.LocalDate.now()+".flow")
+                }
+                pass=""; repeat=""
+            } catch(e:CancellationException) { throw e }
+            catch(e:Exception) {
+                g.notice=if(restore) "Проверьте пароль и файл. Данные не изменены." else "Не удалось создать копию. Лимит файла 32 МБ."
+            } finally { busy=false }
+        }
+    }) { Text(if(busy) "Обработка…" else if(restore) "Проверить копию" else "Сохранить копию") }
+}

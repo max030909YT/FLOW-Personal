@@ -109,9 +109,29 @@ class Store private constructor(context: Context): SQLiteOpenHelper(context.appl
     var data by mutableStateOf(FlowData())
         private set
     init {
-        readableDatabase.rawQuery("SELECT payload FROM state WHERE id=1",null).use {
-            if(it.moveToFirst()) data = decode(it.getString(0))
+        val raw=readableDatabase.rawQuery("SELECT payload FROM state WHERE id=1",null).use {
+            if(it.moveToFirst()) it.getString(0) else null
         }
+        if(raw!=null) {
+            if(raw.startsWith("F1:")) data=decode(Vault.decrypt(raw))
+            else {
+                val legacy=decode(raw)
+                val sealed=Vault.encrypt(raw)
+                check(Vault.decrypt(sealed)==raw)
+                writableDatabase.rawQuery("PRAGMA secure_delete=ON",null).use { it.moveToFirst() }
+                write(sealed)
+                data=legacy
+            }
+        }
+    }
+    private fun write(payload:String) {
+        val v=ContentValues().apply { put("id",1); put("payload",payload) }
+        check(writableDatabase.insertWithOnConflict("state",null,v,SQLiteDatabase.CONFLICT_REPLACE)!=-1L)
+    }
+    @Synchronized fun restore(snapshot:FlowData) {
+        write(Vault.encrypt(encode(snapshot)))
+        data=snapshot
+        runCatching { PaymentReminder.schedule(app,snapshot) }
     }
     override fun onCreate(db: SQLiteDatabase) { db.execSQL("CREATE TABLE state (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)") }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) { error("Unsupported database version") }
@@ -119,8 +139,7 @@ class Store private constructor(context: Context): SQLiteOpenHelper(context.appl
         val current = if(data.budgets.none { it.rollFrom.isNotEmpty() }) data
             else data.copy(budgets=MonthlyPlan(data).limits.map { it.budget })
         val next = allocate(current,f(current))
-        val v = ContentValues().apply { put("id",1); put("payload",encode(next)) }
-        writableDatabase.insertWithOnConflict("state",null,v,SQLiteDatabase.CONFLICT_REPLACE).also { check(it != -1L) }
+        write(Vault.encrypt(encode(next)))
         val reschedule = next.recurring != data.recurring
         data = next
         if(reschedule) runCatching { PaymentReminder.schedule(app,next) }

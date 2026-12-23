@@ -37,6 +37,20 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 class MainActivity : ComponentActivity() {
+    private val guard by lazy { Guard(this) }
+    internal var archiveBytes:ByteArray?=null
+    internal val openBackup=registerForActivityResult(ActivityResultContracts.OpenDocument()) { guard.restoreUri=it }
+    internal val saveBackup=registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val bytes=archiveBytes
+        archiveBytes=null
+        if(uri!=null) guard.notice=runCatching {
+            val payload=requireNotNull(bytes)
+            requireNotNull(contentResolver.openOutputStream(uri,"wt")).use { it.write(payload) }
+            "Копия сохранена"
+        }.getOrDefault("Ошибка записи. Создайте копию заново.")
+    }
+    override fun onStart() { super.onStart(); guard.start() }
+    override fun onStop() { guard.stop(); super.onStop() }
     private val store by lazy { Store.get(this) }
     private val exportExcel = registerForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
         if(uri != null) runCatching { contentResolver.openOutputStream(uri)?.use { writeWorkbook(it,store.data) } }
@@ -58,8 +72,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         PaymentReminder.schedule(this,store.data)
-        setContent { FlowApp(store, intent.getBooleanExtra("showBrief",false), { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-            { export.launch("FLOW-operations.csv") }, { exportExcel.launch("FLOW-operations.xlsx") }) }
+        setRecentsScreenshotEnabled(false)
+        setContent { SecureRoot(guard,store) { FlowApp(store, intent.getBooleanExtra("showBrief",false), { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
+            { export.launch("FLOW-operations.csv") }, { exportExcel.launch("FLOW-operations.xlsx") }) } }
     }
 }
 fun dateText(t: Long): String = Instant.ofEpochMilli(t).atZone(ZoneId.systemDefault()).format(DateTimeFormatter.ofPattern("dd.MM.yyyy"))

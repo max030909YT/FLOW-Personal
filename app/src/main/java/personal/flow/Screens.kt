@@ -52,6 +52,8 @@ import java.time.ZoneId
         }
         Text("Шаг ${step+1} из 2",color=muted,fontSize=14.sp)
         Text(if(step==0) "Создайте профиль" else "Добавьте счета",color=textColor,fontSize=30.sp,fontWeight=FontWeight.SemiBold)
+        val guard=LocalGuard.current
+        if(step==0) TextButton(onClick={guard.panel="restore"}) { Text("Восстановить из копии") }
         if(step==0) {
             Text("Профиль хранится на этом устройстве.",color=muted,fontSize=16.sp)
             OutlinedTextField(name,{name=it},label={Text("Имя")},modifier=Modifier.fillMaxWidth(),singleLine=true,
@@ -369,6 +371,14 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
                 Text(d.name.take(1).uppercase(),fontSize=26.sp,color=pageColor)
             }
             Column { Heading(d.name); Label("Личный профиль · "+d.currency) }
+        }
+        val guard=LocalGuard.current
+        CardBox {
+            Heading("Безопасность")
+            SettingRow("PIN и биометрия",if(guard.active) "Включено" else "Настроить") { guard.panel="pin" }
+            SettingRow("Создать копию","") { guard.panel="backup" }
+            SettingRow("Восстановить из копии","") { guard.panel="restore" }
+            Text("CSV и Excel сохраняются без шифрования.",color=muted,fontSize=12.sp)
         }
         CardBox {
             Heading("Подключение")
