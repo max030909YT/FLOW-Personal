@@ -43,6 +43,7 @@ private fun ImageProxy.sample():FaceSample? {
                 g.loginScan=false
                 if(match) {
                     g.clearFaceTries()
+                    g.showMatch=true
                     g.faceSession=true
                     g.locked=false
                 } else error("FlowID недоступен. Введите PIN")

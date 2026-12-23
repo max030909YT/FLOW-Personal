@@ -25,6 +25,7 @@ internal class Guard(val host:MainActivity) {
         prefs.edit().remove("faceTries").apply()
     }
     var foreground by mutableStateOf(false)
+    var showMatch by mutableStateOf(false)
     var loginScan by mutableStateOf(false)
     fun beginFace() {
         if(!foreground || !locked || !face || faceSession || panel.isNotEmpty() || faceTries>=3 ||
@@ -44,6 +45,7 @@ internal class Guard(val host:MainActivity) {
     private var stopped:Long?=null
     private var prompt:CancellationSignal?=null
     fun stop() {
+        showMatch=false
         foreground=false
         loginScan=false
         if(active && delay==0 && !locked) faceSession=false

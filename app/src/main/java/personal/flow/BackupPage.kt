@@ -23,22 +23,25 @@ internal fun readArchive(text:String):FlowData {
 
 @Composable internal fun SecureRoot(g:Guard,store:Store,content:@Composable ()->Unit) {
     CompositionLocalProvider(LocalGuard provides g) {
-        if(g.scanning) FlowId(g)
-        else if(g.locked) Login(g,store.data.name)
-        else if(g.panel.isEmpty()) content()
-        else MaterialTheme(colorScheme=darkColorScheme(primary=androidx.compose.ui.graphics.Color.White)) {
-            fun close() { g.panel=""; g.restoreUri=null; g.notice="" }
-            BackHandler(!g.locked) { close() }
-            Surface(Modifier.fillMaxSize()) {
-                Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
-                    verticalArrangement=Arrangement.spacedBy(14.dp)) {
-                    if(!g.locked) TextButton(onClick={close()}) { Text("Назад") }
-                    key(g.locked,g.panel) {
-                        if(g.panel=="pin") GuardPage(g)
-                        else BackupPage(g,store)
+        Box(Modifier.fillMaxSize()) {
+            if(g.scanning) FlowId(g)
+            else if(g.locked) Login(g,store.data.name)
+            else if(g.panel.isEmpty()) content()
+            else MaterialTheme(colorScheme=darkColorScheme(primary=androidx.compose.ui.graphics.Color.White)) {
+                fun close() { g.panel=""; g.restoreUri=null; g.notice="" }
+                BackHandler(!g.locked) { close() }
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.safeDrawingPadding().verticalScroll(rememberScrollState()).padding(24.dp),
+                        verticalArrangement=Arrangement.spacedBy(14.dp)) {
+                        if(!g.locked) TextButton(onClick={close()}) { Text("Назад") }
+                        key(g.locked,g.panel) {
+                            if(g.panel=="pin") GuardPage(g)
+                            else BackupPage(g,store)
+                        }
                     }
                 }
             }
+            FlowIsland(g.loginScan,g.showMatch && !g.locked,g.locked && !g.scanning) { g.showMatch=false }
         }
     }
 }

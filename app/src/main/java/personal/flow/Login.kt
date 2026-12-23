@@ -41,11 +41,7 @@ import androidx.compose.ui.unit.*
         val keyHeight=(maxHeight*.073f).coerceIn(48.dp,76.dp)
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).heightIn(min=maxHeight)
             .padding(vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-            Row(Modifier.background(Color(0xFF2A2B2E),CircleShape).padding(horizontal=10.dp,vertical=4.dp),
-                verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)) {
-                Box(Modifier.size(17.dp)) { FlowMark(ink) }
-                Text("FLOW",color=ink,fontSize=11.sp,lineHeight=14.sp,letterSpacing=1.sp,fontWeight=FontWeight.Bold)
-            }
+            Spacer(Modifier.height(25.dp))
             Spacer(Modifier.weight(1f))
             Text(name.trim().ifBlank { "Введите PIN" },Modifier.padding(horizontal=24.dp),maxLines=1,
                 overflow=TextOverflow.Ellipsis,color=ink,fontSize=17.sp,fontWeight=FontWeight.SemiBold)
