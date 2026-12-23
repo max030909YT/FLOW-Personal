@@ -104,7 +104,7 @@ half4 main(float2 p) {
     float2 panelPoint=p-panelHalf;
     float panelDistance=rectDistance(panelPoint,panelHalf,panelRadius);
     float boundary=panelDistance+(0.20+0.65*contactStrength)*density;
-    float blendWidth=(0.50+2.0*contactStrength)*density;
+    float blendWidth=(0.25+0.50*contactStrength)*density;
     float lensBlend=clamp(0.5+0.5*(lensDistance-boundary)/blendWidth,0.0,1.0);
     // Smooth intersection makes the lens meet the inside of the panel capsule.
     float distance=mix(boundary,lensDistance,lensBlend)+blendWidth*lensBlend*(1.0-lensBlend);
@@ -113,7 +113,7 @@ half4 main(float2 p) {
     float2 outward=normalize(mix(rectNormal(panelPoint,panelHalf,panelRadius),
         rectNormal(v,radii,r),lensBlend)+float2(0.00001));
     // A narrow contact shadow gives the lens a visible footprint on the capsule.
-    float shadow=contactStrength*0.23*(1.0-smoothstep(0.0,2.4,max(distance,0.0)/density))
+    float shadow=contactStrength*0.11*(1.0-smoothstep(0.0,2.0,max(distance,0.0)/density))
         *clamp(0.65+0.35*outward.y,0.30,1.0)*(1.0-coverage);
     float3 shadowTint=mix(float3(0.01,0.012,0.016),float3(0.22,0.24,0.27),lightMode);
     if(coverage<=0.0) return half4(shadowTint*shadow,shadow);
@@ -188,8 +188,8 @@ half4 main(float2 p) {
     float keyEdge=max(dot(rimNormal,normalize(float2(-0.65,-0.85))),0.0);
     float fillEdge=max(dot(rimNormal,normalize(float2(0.30,1.0))),0.0);
     float edgeLight=exp(-rimDistance*rimDistance*2.0)*(0.08+0.38*keyEdge+0.30*fillEdge)*specular;
-    float contactShade=contactStrength*(1.0-smoothstep(0.0,2.0,max(edge,0.0)/density))
-        *max(outward.y,0.0)*0.10;
+    float contactShade=contactStrength*(1.0-smoothstep(0.0,1.5,max(edge,0.0)/density))
+        *max(outward.y,0.0)*0.045;
     glass*=1.0-contactShade;
     glass=mix(glass,float3(1.0),clamp(fresnel*0.25+shine+strip+internalStrip+edgeLight,0.0,0.88));
     // Alpha compositing is internal to the drop. The result remains opaque.

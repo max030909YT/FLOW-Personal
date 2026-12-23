@@ -15,7 +15,7 @@ enum class GlassParameter(val label: String, val group: String, val min: Float, 
     N2("Показатель стекла", "Оптика", 1f, 2.2f, 1.46f),
     THICKNESS("Толщина линзы", "Оптика", 1f, 18f, 12f, "dp"),
     DEPTH("Выпуклость и внутренние отражения", "Оптика", 0f, 1f, .65f),
-    CONTACT("Контакт с панелью", "Оптика", 0f, 1f, .65f),
+    CONTACT("Контакт с панелью", "Оптика", 0f, 1f, .35f),
     FRESNEL("Отражение F₀", "Оптика", 0f, .25f, .04f),
     SPECULAR("Сила блика", "Оптика", 0f, 1f, .48f),
     SHININESS("Резкость блика", "Оптика", 4f, 64f, 22f),
@@ -41,7 +41,7 @@ data class GlassSettings(val quality: GlassQuality = GlassQuality.AUTO,
     fun with(p: GlassParameter, value: Float) = copy(values=values+(p to value.coerceIn(p.min,p.max)))
     fun json() = JSONObject().apply {
         put("quality",quality.name)
-        put("materialVersion",6)
+        put("materialVersion",7)
         GlassParameter.entries.forEach { put(it.name,this@GlassSettings[it].toDouble()) }
     }
     companion object {
@@ -72,6 +72,9 @@ data class GlassSettings(val quality: GlassQuality = GlassQuality.AUTO,
             if(j.optInt("materialVersion",1)<6) {
                 if(values[GlassParameter.FILM]==.025f) values[GlassParameter.FILM]=.045f
                 if(values[GlassParameter.ABERRATION]==0f) values[GlassParameter.ABERRATION]=.18f
+            }
+            if(j.optInt("materialVersion",1)<7 && values[GlassParameter.CONTACT]==.65f) {
+                values[GlassParameter.CONTACT]=.35f
             }
             return GlassSettings(quality,values)
         }
