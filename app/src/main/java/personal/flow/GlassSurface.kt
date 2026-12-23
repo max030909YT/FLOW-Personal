@@ -175,6 +175,12 @@ half4 main(float2 p) {
     float3 env=reflect(-V,N);
     float strip=studioStrip(env)*specular*(0.25+0.75*depth);
     float internalStrip=studioStrip(reflect(T,backNormal))*internalF*depth*specular*0.35;
+    // Soften the secondary contour while retaining the outer rim and moving glints.
+    float interior=smoothstep(2.0,6.0,max(edge,0.0)/density);
+    float motionLight=clamp(length(velocity),0.0,1.0);
+    float stripGain=mix(1.0,0.14+0.38*motionLight,interior);
+    strip*=stripGain;
+    internalStrip*=stripGain;
     float3 glass=mix(through,mix(float3(0.15,0.16,0.18),float3(0.92),lightMode),0.10);
     float rimDistance=(edge/density-0.65)/0.42;
     float rim=exp(-rimDistance*rimDistance);
