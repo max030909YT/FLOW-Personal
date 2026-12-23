@@ -5,6 +5,19 @@ import org.junit.Test
 import kotlin.math.*
 
 class GlassPhysicsTest {
+    @Test fun wavePropagatesAndDamps() {
+        val wave=GlassHeightField(24,8)
+        val diffusionOnly=GlassHeightField(24,8)
+        wave.impulse(120f,32f,240f,64f,1f)
+        diffusionOnly.impulse(120f,32f,240f,64f,1f)
+        wave.step(.08f,240f,64f,0f,0f,120f,2f)
+        diffusionOnly.step(.08f,240f,64f,0f,0f)
+        assertTrue(wave.samples.indices.any { abs(wave.samples[it]-diffusionOnly.samples[it])>.01f })
+        val peak=wave.samples.maxOf { abs(it) }
+        repeat(120) { wave.step(1f/60f,240f,64f,0f,2f,120f,4f) }
+        assertTrue(wave.samples.maxOf { abs(it) }<peak*.1f)
+        assertTrue(wave.samples.all { it.isFinite() })
+    }
     @Test fun springReturnsToTargetAndDissipates() {
         val settings=GlassSettings()
         var x=0f; var v=0f

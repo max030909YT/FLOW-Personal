@@ -21,8 +21,6 @@ uniform float density;
 uniform float2 center;
 uniform float2 radii;
 uniform float2 velocity;
-uniform float2 impactPoint;
-uniform float impact;
 uniform float lightMode;
 uniform float alphaGlass;
 uniform float sigma;
@@ -33,6 +31,9 @@ uniform float thickness;
 uniform float f0;
 uniform float specular;
 uniform float shininess;
+uniform float film;
+uniform float filmThickness;
+uniform float aberration;
 uniform float kernel;
 uniform float2 gridSize;
 uniform shader heightField;
@@ -59,10 +60,7 @@ float3 scene(float2 p) {
     float2 q=abs(p-halfSize)-(halfSize-float2(r));
     float edge=length(max(q,float2(0.0)))+min(max(q.x,q.y),0.0)-r;
     base+=float3(0.035)*(1.0-smoothstep(0.0,1.4*density,max(-edge,0.0)));
-    float ring=length(p-impactPoint)/density;
-    float waveDistance=(ring-(5.0+(1.0-impact)*30.0))/3.5;
-    float wave=exp(-waveDistance*waveDistance)*impact;
-    return clamp(base+float3(wave*0.10),float3(0.0),float3(1.0));
+    return clamp(base,float3(0.0),float3(1.0));
 }
 float3 gaussianScene(float2 p) {
     if(sigma<0.05) return scene(p);
@@ -85,34 +83,76 @@ float fieldAt(float2 p) {
 half4 main(float2 p) {
     float3 background=scene(p);
     float2 q=(p-center)/max(radii,float2(1.0));
-    // A small directional asymmetry gives a moving drop a trailing edge.
+    // The stationary outline is a superellipse. Velocity changes this same surface.
     q.x/=1.0+0.12*velocity.x*clamp(q.x,-1.0,1.0);
     float heading=clamp(velocity.x*8.0,-1.0,1.0);
     q.y/=clamp(1.0+0.26*q.x*heading,0.70,1.30);
     float localHeight=fieldAt(p);
-    float rr=dot(q,q)+max(-localHeight,0.0)*0.10;
-    float coverage=1.0-smoothstep(1.0-1.6*density/max(radii.y,1.0),
-                                  1.0+1.6*density/max(radii.y,1.0),rr);
+    float exponent=2.45;
+    float rr=pow(abs(q.x),exponent)+pow(abs(q.y),exponent);
+    float edge=(1.0-pow(max(rr,0.000001),1.0/exponent))*min(radii.x,radii.y)+localHeight*1.5*density;
+    float coverage=smoothstep(-1.0*density,1.0*density,edge);
     if(coverage<=0.0) return half4(background,1.0);
-    float z=max(sqrt(max(1.0-rr,0.025))+0.35*localHeight,0.08);
     float2 delta=float2(resolution.x/gridSize.x,resolution.y/gridSize.y);
     float2 grad=float2(fieldAt(p+float2(delta.x,0.0))-fieldAt(p-float2(delta.x,0.0)),
                        fieldAt(p+float2(0.0,delta.y))-fieldAt(p-float2(0.0,delta.y)));
-    float3 N=normalize(float3(q*0.83-grad*1.45,z));
+    float capSlope=pow(max(1.0-rr,0.015),1.0/exponent-1.0);
+    float depth=min(radii.x,radii.y)*0.78;
+    float2 slope=sign(q)*pow(abs(q),float2(exponent-1.0))*depth/max(radii,float2(1.0))*capSlope;
+    float3 N=normalize(float3(slope-grad*1.8,1.0));
     float cosI=clamp(N.z,0.0,1.0);
     float eta=n1/max(n2,0.01);
     // Snell refraction, including total internal reflection.
     float k=1.0-eta*eta*(1.0-cosI*cosI);
     float3 T= k<0.0 ? reflect(float3(0.0,0.0,-1.0),N) :
         eta*float3(0.0,0.0,-1.0)+(eta*cosI-sqrt(max(k,0.0)))*N;
-    float2 uvPrime=p+refraction*N.xy+thickness*T.xy/max(abs(T.z),0.25);
+    float edgeWeight=1.0-smoothstep(0.0,12.0*density,max(edge,0.0));
+    float2 displacement=(refraction*N.xy+thickness*T.xy/max(abs(T.z),0.25))*(0.15+0.85*edgeWeight);
+    float2 uvPrime=p+displacement;
     float3 through=gaussianScene(uvPrime);
+    if(aberration>0.0 && edgeWeight>0.01) {
+        float2 split=N.xy*aberration*edgeWeight;
+        through.r=scene(uvPrime+split).r;
+        through.b=scene(uvPrime-split).b;
+    }
     float fresnel=f0+(1.0-f0)*pow(1.0-cosI,5.0);
     float3 L=normalize(float3(-0.65,-0.85,1.15));
-    float3 R=reflect(-L,N);
-    float shine=specular*pow(max(dot(R,float3(0.0,0.0,1.0)),0.0),shininess);
+    float3 V=float3(0.0,0.0,1.0);
+    float3 H=normalize(L+V);
+    float3 R=2.0*dot(N,L)*N-L;
+    float nv=max(dot(N,V),0.001), nl=max(dot(N,L),0.001);
+    float nh=max(dot(N,H),0.0);
+    float a2=2.0/(shininess+2.0);
+    float denom=nh*nh*(a2-1.0)+1.0;
+    float D=a2/(3.14159265*denom*denom);
+    float gv=2.0*nv/(nv+sqrt(a2+(1.0-a2)*nv*nv));
+    float gl=2.0*nl/(nl+sqrt(a2+(1.0-a2)*nl*nl));
+    float ggx=D*fresnel*gv*gl/(4.0*nv*nl)*nl;
+    float shine=specular*(1.0-exp(-ggx*2.8));
+    // A reflected softbox gives a continuous grazing highlight along the curved rim.
+    float stripDistance=(R.y-0.60)/0.12;
+    float strip=exp(-stripDistance*stripDistance)*max(R.z,0.0)*0.22*specular;
+    // Sample a rectangular studio light in reflected-view space.
+    float3 env=reflect(-V,N);
+    float boxX=(env.x+0.42)/0.72, boxY=(env.y+0.60)/0.16;
+    float softbox=exp(-boxX*boxX-boxY*boxY)*smoothstep(-0.4,0.15,env.z)*0.42*specular;
     float3 glass=mix(through,mix(float3(0.15,0.16,0.18),float3(0.92),lightMode),0.22);
-    glass=mix(glass,float3(1.0),clamp(fresnel*0.48+shine*0.90,0.0,0.82));
+    float rimDistance=(edge/density-1.6)/1.15;
+    float rim=exp(-rimDistance*rimDistance);
+    float innerDistance=(edge/density-4.3)/2.0;
+    float innerBand=exp(-innerDistance*innerDistance);
+    float filmT=filmThickness*(0.83+0.17*cos(edge/density*0.48)+0.23*q.x+0.10*q.y
+                              +0.08*velocity.x*q.y);
+    float cosFilm=sqrt(max(1.0-(n1/1.38)*(n1/1.38)*(1.0-cosI*cosI),0.0));
+    float phase=12.5663706*1.38*filmT*cosFilm;
+    float3 spectrum=0.5+0.5*cos(float3(phase/610.0,phase/540.0,phase/460.0));
+    glass*=1.0-0.42*innerBand;
+    glass=mix(glass,glass*0.60+spectrum*0.85,clamp(film*rim,0.0,0.9));
+    float2 rimNormal=normalize(N.xy+float2(0.00001));
+    float keyEdge=max(dot(rimNormal,normalize(float2(-0.65,-0.85))),0.0);
+    float fillEdge=max(dot(rimNormal,normalize(float2(0.30,1.0))),0.0);
+    float edgeLight=exp(-rimDistance*rimDistance*2.0)*(0.08+0.38*keyEdge+0.30*fillEdge)*specular;
+    glass=mix(glass,float3(1.0),clamp(fresnel*0.55+shine+strip+softbox+edgeLight,0.0,0.88));
     // Alpha compositing is internal to the drop. The result remains opaque.
     float3 composed=alphaGlass*glass+(1.0-alphaGlass)*background;
     return half4(mix(background,composed,coverage),1.0);
@@ -166,8 +206,6 @@ internal class GlassSurface(private val cols: Int, private val rows: Int) {
         s.setFloatUniform("radii",rx.coerceAtLeast(1f),ry.coerceAtLeast(1f))
         s.setFloatUniform("velocity",(motion.vx/850f).coerceIn(-1f,1f)*stretch,
             (motion.vy/850f).coerceIn(-1f,1f)*stretch)
-        s.setFloatUniform("impactPoint",motion.impactX*density,motion.impactY*density)
-        s.setFloatUniform("impact",motion.impact)
         s.setFloatUniform("lightMode",if(light) 1f else 0f)
         s.setFloatUniform("alphaGlass",param(GlassParameter.ALPHA))
         s.setFloatUniform("sigma",param(GlassParameter.SIGMA)*density)
@@ -176,6 +214,9 @@ internal class GlassSurface(private val cols: Int, private val rows: Int) {
         s.setFloatUniform("thickness",param(GlassParameter.THICKNESS)*density)
         s.setFloatUniform("f0",param(GlassParameter.FRESNEL)); s.setFloatUniform("specular",param(GlassParameter.SPECULAR))
         s.setFloatUniform("shininess",param(GlassParameter.SHININESS))
+        s.setFloatUniform("film",param(GlassParameter.FILM))
+        s.setFloatUniform("filmThickness",param(GlassParameter.FILM_THICKNESS))
+        s.setFloatUniform("aberration",if(quality==GlassQuality.ECO) 0f else param(GlassParameter.ABERRATION)*density)
         s.setFloatUniform("kernel",if(quality==GlassQuality.HIGH) 2f else 1f)
         s.setFloatUniform("gridSize",cols.toFloat(),rows.toFloat())
         drawIntoCanvas { it.nativeCanvas.drawRect(0f,0f,size.width,size.height,paint) }

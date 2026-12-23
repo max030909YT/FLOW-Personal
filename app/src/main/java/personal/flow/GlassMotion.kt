@@ -24,6 +24,8 @@ internal class GlassMotion(cols: Int, rows: Int) {
     var ry=0f; private set
     private var targetX=0f
     private var targetY=0f
+    private var followX=0f
+    private var followY=0f
     private var pressureTarget=0f
     private var pressureVelocity=0f
     private var selected=0
@@ -35,10 +37,11 @@ internal class GlassMotion(cols: Int, rows: Int) {
         if(w<=0 || h<=0) return
         val changed=width!=w || height!=h
         width=w; height=h; enabled=animate
-        rx=min(42f,w/3*.43f); ry=min(23f,h*.39f)
+        rx=min(51f,w/3*.46f); ry=min(h*.485f,rx/1.62f)
         selected=index.coerceIn(0,2)
         if(changed || !enabled) {
             targetX=wellX(selected); targetY=h/2
+            followX=targetX; followY=targetY
             x=targetX; y=targetY; vx=0f; vy=0f; well=selected
             pressure=0f; pressureTarget=0f; pressureVelocity=0f
             impact=0f; pressed=false; field.clear(); revision++; active=false
@@ -52,7 +55,7 @@ internal class GlassMotion(cols: Int, rows: Int) {
         selected=index.coerceIn(0,2)
         if(width<=0 || pressed) return
         targetX=wellX(selected); targetY=height/2
-        if(!enabled) { x=targetX; y=targetY; vx=0f; vy=0f }
+        if(!enabled) { followX=targetX; followY=targetY; x=targetX; y=targetY; vx=0f; vy=0f }
         else active=true
     }
     fun press(px: Float, py: Float, settings: GlassSettings) {
@@ -66,14 +69,13 @@ internal class GlassMotion(cols: Int, rows: Int) {
     fun move(px: Float, py: Float, settings: GlassSettings) {
         if(!pressed) return
         touchX=px; touchY=py; targetX=boundX(px); targetY=boundY(py)
-        field.impulse(px,py,width,height,-settings[GlassParameter.PRESSURE]*.12f); revision++
-        if(!enabled) { x=targetX; y=targetY; vx=0f; vy=0f } else active=true
+        if(!enabled) { followX=targetX; followY=targetY; x=targetX; y=targetY; vx=0f; vy=0f } else active=true
     }
     fun release(index: Int) {
         pressed=false; pressureTarget=0f; selected=index.coerceIn(0,2)
         targetX=wellX(selected); targetY=height/2
         if(!enabled) {
-            x=targetX; y=targetY; vx=0f; vy=0f; pressure=0f; pressureVelocity=0f
+            followX=targetX; followY=targetY; x=targetX; y=targetY; vx=0f; vy=0f; pressure=0f; pressureVelocity=0f
             field.clear(); revision++; active=false
         }
         else active=true
@@ -89,7 +91,9 @@ internal class GlassMotion(cols: Int, rows: Int) {
         val steps=ceil(dt*120).toInt().coerceIn(1,5)
         val h=dt/steps
         repeat(steps) {
-            val sx=springStep(x,vx,targetX,h,s); val sy=springStep(y,vy,targetY,h,s)
+            val blend=1f-exp(-s[GlassParameter.SMOOTHING]*h)
+            followX+=blend*(targetX-followX); followY+=blend*(targetY-followY)
+            val sx=springStep(x,vx,followX,h,s); val sy=springStep(y,vy,followY,h,s)
             x=sx.first; vx=sx.second; y=sy.first; vy=sy.second
             val sp=springStep(pressure,pressureVelocity,pressureTarget,h,s)
             pressure=sp.first.coerceIn(0f,1.5f)
@@ -117,12 +121,14 @@ internal class GlassMotion(cols: Int, rows: Int) {
             well=contact
         }
         if(pressed) field.impulse(touchX,touchY,width,height,-s[GlassParameter.PRESSURE]*dt*4f)
-        field.step(dt,width,height,s[GlassParameter.DIFFUSION],max(1.8f,s[GlassParameter.DECAY]))
+        field.step(dt,width,height,s[GlassParameter.DIFFUSION],max(1.8f,s[GlassParameter.DECAY]),
+            s[GlassParameter.WAVE_SPEED],s[GlassParameter.WAVE_DAMPING])
         impact*=exp(-4f*dt); revision++
-        val settled=abs(x-targetX)<.12f && abs(y-targetY)<.12f && abs(vx)<.8f && abs(vy)<.8f &&
+        val settled=abs(followX-targetX)<.05f && abs(followY-targetY)<.05f &&
+            abs(x-targetX)<.12f && abs(y-targetY)<.12f && abs(vx)<.8f && abs(vy)<.8f &&
             abs(pressure)<.01f && abs(pressureVelocity)<.05f
         if(!pressed && settled && impact<.012f && field.energy<.012f) {
-            x=targetX; y=targetY; vx=0f; vy=0f; pressure=0f; pressureVelocity=0f
+            followX=targetX; followY=targetY; x=targetX; y=targetY; vx=0f; vy=0f; pressure=0f; pressureVelocity=0f
             impact=0f; field.clear(); revision++; active=false
         }
     }
