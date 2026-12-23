@@ -5,6 +5,8 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.os.SystemClock
 import androidx.activity.compose.*
+import androidx.compose.animation.core.*
+import androidx.compose.animation.Crossfade
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.CameraSelector
 import androidx.camera.view.*
@@ -17,6 +19,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.viewinterop.AndroidView
@@ -24,7 +27,7 @@ import kotlinx.coroutines.*
 
 @Composable internal fun FlowId(g:Guard) {
     val host=g.host
-    val enroll=!g.locked
+    if(g.locked) return
     var granted by remember { mutableStateOf(host.checkSelfPermission(Manifest.permission.CAMERA)==PackageManager.PERMISSION_GRANTED) }
     val request=rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted=it }
     var message by remember { mutableStateOf("Подготовка камеры…") }
@@ -52,11 +55,13 @@ import kotlinx.coroutines.*
                 }.onFailure { message="Камера недоступна"; failed=true }
                 onDispose { view.controller=null; controller.unbind() }
             }
+            val opacity by animateFloatAsState(if(ready) 1f else 0f,tween(600),label="Camera")
             Box(Modifier.widthIn(max=280.dp).fillMaxWidth().aspectRatio(1f),contentAlignment=Alignment.Center) {
-                AndroidView({view},Modifier.fillMaxSize().padding(9.dp).clip(CircleShape))
-                CircularProgressIndicator(progress={progress/5f},modifier=Modifier.fillMaxSize(),color=Color.White,
-                    trackColor=Color(0xff414349),strokeWidth=3.dp)
+                AndroidView({view},Modifier.fillMaxSize().padding(9.dp).clip(CircleShape).graphicsLayer { alpha=opacity })
             }
+            val fraction by animateFloatAsState(progress/5f,tween(450),label="Enrollment")
+            LinearProgressIndicator(progress={fraction},modifier=Modifier.width(136.dp).height(3.dp).clip(CircleShape),
+                color=Color(0xff93979e),trackColor=Color(0xff292b30),gapSize=0.dp,drawStopIndicator={})
             LaunchedEffect(ready) {
                 if(!ready) return@LaunchedEffect
                 try {
@@ -65,11 +70,10 @@ import kotlinx.coroutines.*
                     if(camera.cameraIdList.none { camera.getCameraCharacteristics(it)[facing]==android.hardware.camera2.CameraCharacteristics.LENS_FACING_FRONT }) {
                         message="Фронтальная камера недоступна"; failed=true; return@LaunchedEffect
                     }
-                    val ref=if(enroll) null else Vault.decrypt(requireNotNull(g.prefs.getString("face",null)))
-                        .split(',').map { it.toFloat() }.toFloatArray()
-                    val check=FaceCheck(ref,if(java.security.SecureRandom().nextBoolean()) 1 else -1)
+                    val check=FaceCheck(null,1)
                     withContext(Dispatchers.IO) { FaceEngine.prepare(host) }
                     var received=false
+                    var missing=0
                     val until=SystemClock.elapsedRealtime()+35000
                     while(isActive && SystemClock.elapsedRealtime()<until) {
                         delay(120)
@@ -79,23 +83,24 @@ import kotlinx.coroutines.*
                         if(raw!==small) raw.recycle()
                         val sample=try { withContext(Dispatchers.Default) { FaceEngine.read(small) } }
                             finally { small.recycle() }
-                        if(!g.scanning || enroll==g.locked) return@LaunchedEffect
+                        if(!g.scanning || g.locked) return@LaunchedEffect
                         if(sample==null) {
+                            if(++missing<4) continue
                             message="Поместите лицо в центр круга"
                             check.reset();progress=0
                             continue
                         }
+                        missing=0
                         if(check.accept(sample)) {
-                            if(enroll) {
-                                val sealed=Vault.encrypt(check.template!!.joinToString(","))
-                                check(g.prefs.edit().putString("face",sealed).commit())
-                                g.face=true
-                                g.panel=""
-                            } else {
-                                g.clearFaceTries()
-                                g.faceSession=true
-                                g.locked=false
-                            }
+                            progress=5
+                            message="Готово"
+                            delay(500)
+                            if(!g.scanning || g.locked) return@LaunchedEffect
+                            val sealed=Vault.encrypt(check.views.joinToString(";") { it.joinToString(",") })
+                            check(g.prefs.edit().putString("face",sealed).commit())
+                            g.clearFaceTries()
+                            g.face=true
+                            g.panel=""
                             g.scanning=false
                             return@LaunchedEffect
                         }
@@ -112,7 +117,7 @@ import kotlinx.coroutines.*
                 catch(e:Exception) { message="Не удалось запустить FlowID. Используйте PIN."; failed=true }
             }
         }
-        if(granted) Text(message,color=Color.White,textAlign=TextAlign.Center)
-        TextButton(onClick={g.scanning=false}) { Text(if(enroll) "Отмена" else "Ввести PIN",color=Color.White) }
+        if(granted) Crossfade(message,animationSpec=tween(280),label="Direction") { Text(it,color=Color.White,textAlign=TextAlign.Center) }
+        TextButton(onClick={g.scanning=false}) { Text("Отмена",color=Color.White) }
     }
 }

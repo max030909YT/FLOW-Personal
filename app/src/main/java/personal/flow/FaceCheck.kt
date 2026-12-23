@@ -18,10 +18,11 @@ internal class FaceCheck(private val reference:FloatArray?,val first:Int) {
     var step=0
         private set
     private var streak=0
+    val views=mutableListOf<FloatArray>()
     var template:FloatArray?=null
         private set
     val direction get()=poses[step]
-    fun reset() { step=0; streak=0; template=null }
+    fun reset() { step=0; streak=0; template=null; views.clear() }
     fun accept(s:FaceSample):Boolean {
         val anchor=template
         if((reference!=null && !(similarity(reference,s.vector)>=.56)) ||
@@ -33,8 +34,28 @@ internal class FaceCheck(private val reference:FloatArray?,val first:Int) {
         if(!ok) { streak=0; return false }
         if(++streak<2) return false
         if(step==0) template=s.vector.copyOf()
+        views.add(s.vector.copyOf())
         streak=0
         step++
         return step==poses.size
+    }
+}
+
+internal fun parseViews(text:String) = text.split(';').map { row ->
+    row.split(',').map(String::toFloat).toFloatArray().also { require(it.size==128 && it.all(Float::isFinite)) }
+}
+
+internal class FaceMatch(private val views:List<FloatArray>) {
+    private var previous:FloatArray?=null
+    private var hits=0
+    fun accept(sample:FaceSample?):Boolean {
+        if(sample==null || views.none { similarity(it,sample.vector)>=.62 }) {
+            hits=0
+            previous=null
+            return false
+        }
+        hits=if(previous?.let { similarity(it,sample.vector)>=.64 }==true) hits+1 else 1
+        previous=sample.vector.copyOf()
+        return hits>=3
     }
 }

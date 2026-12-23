@@ -24,6 +24,15 @@ internal class Guard(val host:MainActivity) {
         faceTries=0
         prefs.edit().remove("faceTries").apply()
     }
+    var foreground by mutableStateOf(false)
+    var loginScan by mutableStateOf(false)
+    fun beginFace() {
+        if(!foreground || !locked || !face || faceSession || panel.isNotEmpty() || faceTries>=3 ||
+            prefs.getLong("until",0)>System.currentTimeMillis() || loginScan) return
+        if(host.checkSelfPermission(android.Manifest.permission.CAMERA)!=android.content.pm.PackageManager.PERMISSION_GRANTED) return
+        faceTries++
+        loginScan=prefs.edit().putInt("faceTries",faceTries).commit()
+    }
     var scanning by mutableStateOf(false)
     var faceSession by mutableStateOf(false)
     var locked by mutableStateOf(active)
@@ -35,6 +44,8 @@ internal class Guard(val host:MainActivity) {
     private var stopped:Long?=null
     private var prompt:CancellationSignal?=null
     fun stop() {
+        foreground=false
+        loginScan=false
         if(active && delay==0 && !locked) faceSession=false
         scanning=false
         prompt?.cancel()
@@ -43,6 +54,7 @@ internal class Guard(val host:MainActivity) {
         if(active && delay==0) locked=true
     }
     fun start() {
+        foreground=true
         stopped?.let { if(active && SystemClock.elapsedRealtime()-it>=delay*1000L && !locked) { faceSession=false; locked=true } }
         stopped=null
     }
@@ -126,7 +138,7 @@ internal class Guard(val host:MainActivity) {
 
     if(g.active) {
         Text("FlowID · экспериментальный вход")
-        Text("Камера сравнивает лицо с зашифрованным шаблоном на устройстве. Фото не сохраняются. Защита от подмены фото или видео не проверена. Для изменения введите PIN выше.")
+        Text("На экране входа фронтальная камера запускается автоматически без видеопревью. Сравнение с зашифрованным шаблоном выполняется на устройстве. Фото не сохраняются. Защита от подмены фото или видео не проверена. Для изменения введите PIN выше.")
         OutlinedButton(enabled=PinPolicy.complete(pin),onClick={
             val issue=g.verify(pin)
             pin="";error=issue.orEmpty()

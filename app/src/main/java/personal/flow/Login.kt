@@ -19,12 +19,17 @@ import androidx.compose.ui.unit.*
 @Composable internal fun Login(g:Guard, name:String) {
     var pin by remember { mutableStateOf("") }
     var error by remember { mutableStateOf("") }
+    LaunchedEffect(g.foreground) {
+        if(g.foreground) { pin=""; error=""; g.beginFace() }
+    }
+    if(g.loginScan) LoginCamera(g) { error=it }
     val ink=Color(0xFFF6F6F7)
     val quiet=Color(0xFFAAAAAF)
     val bg=Color(0xFF101113)
     fun digit(key:String) {
         if(!g.locked || PinPolicy.complete(pin)) return
         error=""
+        g.loginScan=false
         pin+=key
         if(PinPolicy.complete(pin)) {
             val issue=g.verify(pin)
@@ -93,18 +98,14 @@ import androidx.compose.ui.unit.*
                     }
                 }
             }
-            if(g.face && !g.faceSession && g.panel.isEmpty() && g.faceTries<3) TextButton(onClick={
-                if(g.prefs.getLong("until",0)>System.currentTimeMillis()) error="Подождите окончания блокировки PIN"
-                else if(!g.scanning && g.faceTries<3) {
-                    pin=""
-                    g.faceTries++
-                    if(g.prefs.edit().putInt("faceTries",g.faceTries).commit()) g.scanning=true
-                }
-            }) {
-                Text("Войти с FlowID",color=ink)
-            }
-            if(g.face && (g.faceSession || g.faceTries>=3)) Text("Подтвердите вход по PIN",color=quiet,fontSize=13.sp)
-            if(g.biometric) TextButton(onClick={ pin=""; g.authenticate { error=it } }) {
+            if(g.loginScan) TextButton(onClick={g.loginScan=false}) {
+                Text("FlowID · Отменить",color=quiet)
+            } else if(g.face && !g.faceSession && g.panel.isEmpty() && g.faceTries<3) TextButton(onClick={
+                pin=""; error=""; g.beginFace()
+                if(!g.loginScan) error="Проверьте доступ к камере или введите PIN"
+            }) { Text("Войти с FlowID",color=ink) }
+            else if(g.face) Text("Подтвердите вход по PIN",color=quiet,fontSize=13.sp)
+            if(g.biometric) TextButton(onClick={ g.loginScan=false; pin=""; g.authenticate { error=it } }) {
                 Text("Войти по биометрии",color=ink)
             }
         }

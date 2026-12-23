@@ -30,4 +30,22 @@ class FaceCheckTest {
         assertTrue(similarity(a,FloatArray(1))<0)
         assertTrue(similarity(a,FloatArray(128){Float.NaN})<0)
     }
+    @Test fun loginWithoutTurningAndLegacyFormat() {
+        val matcher=FaceMatch(parseViews(a.joinToString(",")))
+        val front=FaceSample(0f,a)
+        repeat(2) { assertFalse(matcher.accept(front)) }
+        assertTrue(matcher.accept(front))
+    }
+    @Test fun secondViewAndInterruptedSeries() {
+        val matcher=FaceMatch(parseViews(listOf(a,b).joinToString(";") { it.joinToString(",") }))
+        val side=FaceSample(.24f,b)
+        repeat(2) { assertFalse(matcher.accept(side)) }
+        assertFalse(matcher.accept(null))
+        repeat(2) { assertFalse(matcher.accept(side)) }
+        assertTrue(matcher.accept(side))
+    }
+    @Test fun differentFaceDoesNotPass() {
+        val matcher=FaceMatch(listOf(a))
+        repeat(10) { assertFalse(matcher.accept(FaceSample(0f,b))) }
+    }
 }
