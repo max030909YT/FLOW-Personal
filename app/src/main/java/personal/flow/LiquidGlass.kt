@@ -26,13 +26,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
@@ -83,7 +90,8 @@ private val tabs=listOf("Финансы","Накопления","Профиль"
     } else settings.quality
 }
 
-@Composable fun GlassNavigation(selected: String, light: Boolean, settings: GlassSettings, select: (String)->Unit) {
+@Composable internal fun GlassNavigation(selected: String, light: Boolean, settings: GlassSettings,
+    screenBackdrop: GraphicsLayer, screenOrigin: Offset, select: (String)->Unit) {
     val quality=effectiveQuality(settings)
     val density=LocalDensity.current.density
     val animate=motionEnabled()
@@ -91,6 +99,7 @@ private val tabs=listOf("Финансы","Накопления","Профиль"
     val rows=when(quality) { GlassQuality.ECO -> 6; GlassQuality.HIGH -> 12; else -> 8 }
     val motion=remember(cols,rows) { GlassMotion(cols,rows) }
     val surface=remember(cols,rows) { GlassSurface(cols,rows) }
+    var backdropOffset by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     val index=tabs.indexOf(selected).coerceIn(0,2)
     val onSelect by rememberUpdatedState(select)
@@ -114,10 +123,13 @@ private val tabs=listOf("Финансы","Накопления","Профиль"
             }
         }
     }
-    val shape=RoundedCornerShape(32.dp)
+    val shape=RoundedCornerShape(GLASS_CORNER_RADIUS_DP.dp)
     Box(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp).heightIn(min=64.dp)
-        .onSizeChanged { size=it }.clip(shape)
-        .background(if(light) Color(0xFFE0E2E5) else Color(0xFF101114))
+        .onSizeChanged { size=it }
+        .onGloballyPositioned { backdropOffset=it.positionInRoot()-screenOrigin }.clip(shape)
+        .background(Brush.verticalGradient(if(light)
+            listOf(Color(0xFFE9EBEE),Color(0xFFD8DBE0))
+            else listOf(Color(0xFF151619),Color(0xFF0D0E10))))
         .border(1.dp,muted.copy(alpha=.28f),shape)
         .pointerInput(motion,density,settings) {
             val slop=viewConfiguration.touchSlop
@@ -150,7 +162,16 @@ private val tabs=listOf("Финансы","Накопления","Профиль"
                 } finally { if(!ended) motion.cancel() }
             }
         }) {
-        Canvas(Modifier.matchParentSize()) { surface.draw(this,motion,settings,density,light,quality) }
+        if(surface.available) {
+            Canvas(Modifier.matchParentSize().graphicsLayer {
+                renderEffect=surface.effect(this.size,motion,settings,density,light,quality)
+            }) {
+                // Sample the screen behind the opaque panel in the same coordinate space.
+                withTransform({ translate(-backdropOffset.x,-backdropOffset.y) }) { drawLayer(screenBackdrop) }
+            }
+        } else {
+            Canvas(Modifier.matchParentSize()) { surface.drawFallback(this,motion,density,light) }
+        }
         Row(Modifier.fillMaxWidth().padding(4.dp)) {
             tabs.forEachIndexed { i,name ->
                 val active=i==index

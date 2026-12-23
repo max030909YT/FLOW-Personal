@@ -20,8 +20,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -194,8 +200,14 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
                 change { it.copy(name=name,age=age,currency=currency,accounts=accounts+Account(name="Наличные",opening=0),mainAccount=accounts.firstOrNull()?.id ?: "") }
                 info="Добро пожаловать! В разделе «Финансы» доступны счета, операции и планы. Подключите уведомления в профиле. Баланс рассчитывается по полученным операциям."
             } else {
+                val screenBackdrop=rememberGraphicsLayer()
+                var screenOrigin by remember { mutableStateOf(Offset.Zero) }
                 Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize()
+                Column(Modifier.fillMaxSize().onGloballyPositioned { screenOrigin=it.positionInRoot() }
+                    .drawWithContent {
+                        screenBackdrop.record { this@drawWithContent.drawContent() }
+                        drawLayer(screenBackdrop)
+                    }
                     .background(Brush.verticalGradient(listOf(if(d.light) pageColor else Color(0xFF15161A),pageColor)))) {
                 ScreenTopBar(if(nested) section else tab,if(nested) goBack else null,d.hideAmounts) {
                     change { it.copy(hideAmounts=!it.hideAmounts) }
@@ -266,7 +278,7 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
                 }
                 }
                 Box(Modifier.align(Alignment.BottomCenter)) {
-                                GlassNavigation(tab,d.light,d.glass) {
+                                GlassNavigation(tab,d.light,d.glass,screenBackdrop,screenOrigin) {
                                     if(it=="Финансы" && tab==it) { section="Обзор"; selectedAccount="" }
                                     tab=it
                                 }

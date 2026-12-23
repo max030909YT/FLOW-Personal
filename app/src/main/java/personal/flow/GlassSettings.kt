@@ -9,17 +9,17 @@ enum class GlassQuality { AUTO, ECO, BALANCED, HIGH }
 enum class GlassParameter(val label: String, val group: String, val min: Float, val max: Float,
                           val default: Float, val unit: String = "") {
     ALPHA("Плотность стекла", "Оптика", .35f, 1f, .86f),
-    SIGMA("Радиус размытия σ", "Оптика", 0f, 5f, 1.8f, "dp"),
-    REFRACTION("Смещение преломления", "Оптика", 0f, 12f, 4f, "dp"),
+    SIGMA("Радиус размытия σ", "Оптика", 0f, 5f, .75f, "dp"),
+    REFRACTION("Смещение преломления", "Оптика", 0f, 12f, 8f, "dp"),
     N1("Показатель среды", "Оптика", 1f, 2f, 1f),
     N2("Показатель стекла", "Оптика", 1f, 2.2f, 1.46f),
-    THICKNESS("Толщина линзы", "Оптика", 1f, 18f, 8f, "dp"),
+    THICKNESS("Толщина линзы", "Оптика", 1f, 18f, 12f, "dp"),
     FRESNEL("Отражение F₀", "Оптика", 0f, .25f, .04f),
     SPECULAR("Сила блика", "Оптика", 0f, 1f, .48f),
     SHININESS("Резкость блика", "Оптика", 4f, 64f, 22f),
-    FILM("Интерференция", "Оптика", 0f, 1f, .12f),
+    FILM("Интерференция", "Оптика", 0f, 1f, .025f),
     FILM_THICKNESS("Толщина плёнки", "Оптика", 100f, 800f, 360f, "нм"),
-    ABERRATION("Хроматическое смещение", "Оптика", 0f, 2f, .2f, "dp"),
+    ABERRATION("Хроматическое смещение", "Оптика", 0f, 2f, 0f, "dp"),
     MASS("Масса", "Движение", .5f, 3f, 1f),
     SPRING("Жёсткость пружины", "Движение", 60f, 420f, 190f),
     DAMPING("Относительное затухание ζ", "Движение", .35f, 1.6f, .8f),
@@ -39,7 +39,7 @@ data class GlassSettings(val quality: GlassQuality = GlassQuality.AUTO,
     fun with(p: GlassParameter, value: Float) = copy(values=values+(p to value.coerceIn(p.min,p.max)))
     fun json() = JSONObject().apply {
         put("quality",quality.name)
-        put("materialVersion",2)
+        put("materialVersion",5)
         GlassParameter.entries.forEach { put(it.name,this@GlassSettings[it].toDouble()) }
     }
     companion object {
@@ -54,6 +54,18 @@ data class GlassSettings(val quality: GlassQuality = GlassQuality.AUTO,
             if(j.optInt("materialVersion",1)<2) {
                 if(j.has(GlassParameter.FILM.name)) values[GlassParameter.FILM]=values.getValue(GlassParameter.FILM)*.20f
                 if(j.has(GlassParameter.ABERRATION.name)) values[GlassParameter.ABERRATION]=values.getValue(GlassParameter.ABERRATION)*.25f
+            }
+            // Upgrade the old defaults while preserving explicitly adjusted values.
+            if(j.optInt("materialVersion",1)<3) {
+                if(values[GlassParameter.REFRACTION]==4f) values[GlassParameter.REFRACTION]=8f
+                if(values[GlassParameter.THICKNESS]==8f) values[GlassParameter.THICKNESS]=12f
+            }
+            if(j.optInt("materialVersion",1)<4) {
+                if(values[GlassParameter.FILM]==.12f) values[GlassParameter.FILM]=.025f
+                if(values[GlassParameter.ABERRATION]==.2f) values[GlassParameter.ABERRATION]=0f
+            }
+            if(j.optInt("materialVersion",1)<5 && values[GlassParameter.SIGMA]==1.8f) {
+                values[GlassParameter.SIGMA]=.75f
             }
             return GlassSettings(quality,values)
         }
