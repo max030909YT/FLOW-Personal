@@ -24,6 +24,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -69,17 +74,16 @@ fun dateValue(s: String): Long? = try {
     LocalDate.parse(s,DateTimeFormatter.ofPattern("dd.MM.yyyy")).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
 } catch (_: Exception) { null }
 fun today() = dateText(System.currentTimeMillis())
-private val bg = Color(0xFF090A0C)
-private val panel = Color(0xFF141619)
-private val surface = Color(0xFF1A1D20)
-private val muted = Color(0xFF9A9DA3)
-private val green = Color(0xFF8AE0B0)
+private val bg = Color(0xFF1C1D20)
+private val panel = Color(0xFF25272A)
+private val surface = Color(0xFF303236)
+private val muted = Color(0xFFA3A5AA)
 private var isLight = false
 private val pageColor get() = if(isLight) Color(0xFFF2F3F4) else bg
 private val cardColor get() = if(isLight) Color.White else panel
 private val subColor get() = if(isLight) Color(0xFFE5E8EA) else surface
 private val textColor get() = if(isLight) Color(0xFF15171A) else Color.White
-private val accent get() = if(isLight) Color(0xFF176B43) else green
+private val accent get() = if(isLight) Color(0xFF242529) else Color.White
 private fun amount(d: FlowData, n: Long) = if(d.hideAmounts) "••••••" else money(n,d.currency)
 private fun kindName(k: String) = mapOf("IN" to "Доход","OUT" to "Расход","TRANSFER" to "Перевод",
     "HOLD" to "Удержание","REFUND" to "Возврат","CANCEL" to "Отмена","UNKNOWN" to "На проверке")[k] ?: k
@@ -117,25 +121,54 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
 @Composable fun Label(s: String) { Text(s,color=muted,fontSize=12.sp,letterSpacing=1.sp,fontWeight=FontWeight.Medium) }
 @Composable fun Heading(s: String) { Text(s,color=textColor,fontSize=22.sp,fontWeight=FontWeight.SemiBold) }
 @Composable fun LineChart(values: List<Long>, modifier: Modifier = Modifier) {
-    val lineColor=accent
+    val neutral=if(isLight) Color(0xFF55575B) else Color(0xFFDBDDE0)
     Canvas(modifier.fillMaxWidth().height(100.dp)) {
+        for(i in 1..3) drawLine(neutral.copy(alpha=.10f),Offset(0f,size.height*i/4),
+            Offset(size.width,size.height*i/4),1.dp.toPx())
         if(values.size < 2) {
-            drawLine(lineColor.copy(alpha=.6f),Offset(0f,size.height*.65f),Offset(size.width,size.height*.65f),2.dp.toPx())
+            drawLine(neutral.copy(alpha=.55f),Offset(0f,size.height*.65f),Offset(size.width,size.height*.65f),1.5.dp.toPx())
         } else {
             val low=values.minOrNull()!!.toDouble()
             val span=max(1.0,values.maxOrNull()!!.toDouble()-low)
             val points=values.mapIndexed { i,v -> Offset(size.width*i/(values.size-1),size.height*.9f-((v-low)/span*size.height*.75).toFloat()) }
-            val p=Path().apply { moveTo(points[0].x,points[0].y); points.drop(1).forEach { lineTo(it.x,it.y) } }
-            drawPath(p,Brush.verticalGradient(listOf(lineColor.copy(alpha=.25f),Color.Transparent)),style=Stroke(width=5.dp.toPx()))
-            drawPath(p,lineColor,style=Stroke(width=2.dp.toPx()))
+            for(i in 1 until points.size) {
+                val a=values[i-1].toDouble()
+                val b=values[i].toDouble()
+                val color=when {
+                    a>0 && (a-b)/a>0.15 -> Color(0xFFFF625B)
+                    b>a -> Color(0xFF50D48A)
+                    else -> neutral
+                }
+                val p=Path().apply { moveTo(points[i-1].x,points[i-1].y); lineTo(points[i].x,points[i].y) }
+                drawPath(p,color,style=Stroke(width=2.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round))
+            }
         }
+    }
+}
+@Composable fun FlowChip(selected: Boolean, click: ()->Unit, label: String, compact: Boolean = false) {
+    val shape=RoundedCornerShape(50)
+    Box(Modifier.clip(shape).background(if(selected) subColor else Color.Transparent)
+        .border(1.dp,if(selected) muted.copy(alpha=.38f) else Color.Transparent,shape)
+        .clickable(onClick=click).padding(horizontal=if(compact) 8.dp else 14.dp,vertical=7.dp)) {
+        Text(label,color=if(selected) textColor else textColor.copy(alpha=.62f),
+            fontSize=if(compact) 12.sp else 13.sp,fontWeight=if(selected) FontWeight.SemiBold else FontWeight.Medium)
     }
 }
 @Composable fun FlowApp(store: Store, openAccess: ()->Unit, export: ()->Unit, exportExcel: ()->Unit) {
     val d=store.data
     isLight=d.light
-    val colors=if(d.light) lightColorScheme(primary=accent, background=pageColor,surface=cardColor)
-        else darkColorScheme(primary=accent,background=pageColor,surface=cardColor)
+    val ink=textColor
+    val colors=(if(d.light) lightColorScheme() else darkColorScheme()).copy(
+        primary=accent,onPrimary=if(d.light) Color.White else bg,primaryContainer=subColor,onPrimaryContainer=ink,
+        secondary=accent,onSecondary=if(d.light) Color.White else bg,secondaryContainer=subColor,onSecondaryContainer=ink,
+        tertiary=accent,onTertiary=if(d.light) Color.White else bg,tertiaryContainer=subColor,onTertiaryContainer=ink,
+        background=pageColor,onBackground=ink,surface=cardColor,onSurface=ink,
+        surfaceVariant=subColor,onSurfaceVariant=ink.copy(alpha=.72f),outline=muted,outlineVariant=muted.copy(alpha=.32f),
+        surfaceTint=Color.Transparent,surfaceDim=pageColor,surfaceBright=subColor,
+        surfaceContainerLowest=pageColor,surfaceContainerLow=cardColor,surfaceContainer=cardColor,
+        surfaceContainerHigh=subColor,surfaceContainerHighest=subColor,
+        error=ink,errorContainer=subColor,onError=pageColor,onErrorContainer=ink,
+        inverseSurface=ink,inverseOnSurface=pageColor,inversePrimary=pageColor)
     var tab by remember { mutableStateOf("Финансы") }
     var section by remember { mutableStateOf("Обзор") }
     var form by remember { mutableStateOf<Form?>(null) }
@@ -189,19 +222,30 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
             if(d.name.isBlank()) Onboarding { name,age,currency,accounts ->
                 change { it.copy(name=name,age=age,currency=currency,accounts=accounts+Account(name="Наличные",opening=0),mainAccount=accounts.firstOrNull()?.id ?: "") }
                 info="Добро пожаловать! В разделе «Финансы» доступны счета, операции и планы. Подключите уведомления в профиле. Баланс рассчитывается по полученным операциям."
-            } else Column(Modifier.fillMaxSize()) {
+            } else {
+                val backdrop=rememberGraphicsLayer()
+                var origin by remember { mutableStateOf(Offset.Zero) }
+                Box(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().onGloballyPositioned { origin=it.positionInRoot() }
+                    .background(Brush.verticalGradient(listOf(if(d.light) pageColor else Color(0xFF242529),pageColor)))
+                    .drawWithContent {
+                        backdrop.record { this@drawWithContent.drawContent() }
+                        drawLayer(backdrop)
+                    }) {
                 Row(Modifier.fillMaxWidth().padding(horizontal=20.dp,vertical=14.dp),verticalAlignment=Alignment.CenterVertically) {
-                    Text("FLOW",color=textColor,fontSize=23.sp,fontWeight=FontWeight.Bold,letterSpacing=3.sp)
+                    FlowMark(textColor)
+                    Spacer(Modifier.width(10.dp))
+                    Text("FLOW",color=textColor,fontSize=23.sp,fontWeight=FontWeight.SemiBold,letterSpacing=2.sp)
                     Text(" / PERSONAL",color=muted,fontSize=11.sp,letterSpacing=2.sp)
                     Spacer(Modifier.weight(1f))
-                    TextButton(onClick={ change { it.copy(hideAmounts=!it.hideAmounts) } }) { Text(if(d.hideAmounts) "Показать" else "Скрыть",color=muted) }
+                    VisibilityButton(d.hideAmounts,muted) { change { it.copy(hideAmounts=!it.hideAmounts) } }
                 }
                 Box(Modifier.weight(1f)) {
                     when(tab) {
                         "Финансы" -> Column {
-                            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=16.dp),horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                            Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal=16.dp),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
                                 listOf("Обзор","Счета","Операции","Аналитика","Планы").forEach { s ->
-                                    FilterChip(selected=section==s,onClick={ section=s; selectedAccount="" },label={ Text(s) })
+                                    FlowChip(section==s,{ section=s; selectedAccount="" },s,compact=true)
                                 }
                             }
                             when(section) {
@@ -265,16 +309,10 @@ data class Form(val title: String, val fields: List<Field>, val save: (List<Stri
                             },exportExcel)
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(horizontal=16.dp,vertical=10.dp).clip(RoundedCornerShape(28.dp))
-                    .background(Brush.verticalGradient(listOf(subColor,cardColor))).border(1.dp,muted.copy(alpha=.25f),RoundedCornerShape(28.dp))
-                    .padding(6.dp),horizontalArrangement=Arrangement.SpaceEvenly) {
-                    listOf("Финансы" to "◈","Накопления" to "◎","Профиль" to "◉").forEach { (name,icon) ->
-                        Column(Modifier.weight(1f).clip(RoundedCornerShape(22.dp)).background(if(tab==name) subColor else Color.Transparent)
-                            .clickable { tab=name }.padding(9.dp),horizontalAlignment=Alignment.CenterHorizontally) {
-                            Text(icon,color=if(tab==name) accent else muted,fontSize=21.sp)
-                            Text(name,color=if(tab==name) textColor else muted,fontSize=12.sp)
-                        }
-                    }
+                }
+                Box(Modifier.align(Alignment.BottomCenter)) {
+                    GlassNavigation(backdrop,origin,tab,d.light) { tab=it }
+                }
                 }
             }
         }

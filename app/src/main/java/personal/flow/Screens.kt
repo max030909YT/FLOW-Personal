@@ -38,7 +38,7 @@ import java.time.ZoneId
         OutlinedTextField(age,{age=it.filter(Char::isDigit).take(3)},label={Text("Возраст")},modifier=Modifier.fillMaxWidth(),singleLine=true)
         Label("ВАЛЮТА")
         Row(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-            listOf("RUB","UAH","USD","EUR").forEach { FilterChip(currency==it,{currency=it},{Text(it)}) }
+            listOf("RUB","UAH","USD","EUR").forEach { FlowChip(currency==it,{currency=it},it) }
         }
         Label("СЧЕТА")
         banks.forEachIndexed { i,b ->
@@ -74,20 +74,20 @@ fun chartValues(d: FlowData, since: Long, account: Account? = null): List<Long> 
 fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else money(n,d.currency)
 @Composable fun PeriodPicker(period: String,set: (String)->Unit) {
     Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-        listOf("День","Неделя","Месяц","Год").forEach { FilterChip(period==it,{set(it)},{Text(it)}) }
+        listOf("День","Неделя","Месяц","Год").forEach { FlowChip(period==it,{set(it)},it) }
     }
 }
 @Composable fun Overview(d: FlowData,period: String,setPeriod: (String)->Unit,accounts: ()->Unit,plans: ()->Unit,analytics: ()->Unit) {
     val upcoming=d.recurring.filter { !it.income && !it.paused && it.next >= startOf("День") && it.next < System.currentTimeMillis()+30L*86400000 }
     val free=total(d)-reserved(d)-upcoming.sumOf { it.amount }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
-        Text("Обзор финансов",color=Color.Gray,fontSize=14.sp)
-        CardBox {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=96.dp).padding(16.dp),verticalArrangement=Arrangement.spacedBy(16.dp)) {
+        Text("Обзор финансов",fontSize=28.sp,fontWeight=FontWeight.SemiBold)
+        GlassHero(d.light) {
             Label("РАСЧЁТНЫЙ БАЛАНС")
-            Text(display(d,total(d)),fontSize=34.sp,fontWeight=FontWeight.SemiBold,color=Color.Unspecified)
+            Text(display(d,total(d)),fontSize=38.sp,fontWeight=FontWeight.Medium,color=Color.Unspecified,letterSpacing=(-1).sp)
             TextButton(onClick=accounts) { Text("Все счета  ›") }
-            PeriodPicker(period,setPeriod)
             if(!d.hideAmounts) LineChart(chartValues(d,startOf(period)))
+            PeriodPicker(period,setPeriod)
         }
         CardBox {
             Label("СВОБОДНЫЕ СРЕДСТВА")
@@ -118,7 +118,7 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
 }
 @Composable fun AccountsView(d: FlowData,selected: String,select: (String)->Unit,reconcile: (Account)->Unit,cash: (Account)->Unit,primary: (Account)->Unit) {
     val a=d.accounts.find { it.id==selected }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=96.dp).padding(16.dp),verticalArrangement=Arrangement.spacedBy(12.dp)) {
         if(a==null) {
             Heading("Банковские счета")
             d.accounts.sortedBy { if(it.id==d.mainAccount) 0 else 1 }.forEach { account ->
@@ -144,7 +144,7 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
     }
 }
 @Composable fun EntryRow(d: FlowData,e: Entry,click: ()->Unit) {
-    Row(Modifier.fillMaxWidth().background(if(d.light) Color.White else Color(0xFF141619),RoundedCornerShape(16.dp))
+    Row(Modifier.fillMaxWidth().background(if(d.light) Color.White else Color(0xFF25272A),RoundedCornerShape(16.dp))
         .clickable(onClick=click).padding(14.dp),verticalAlignment=Alignment.CenterVertically) {
         Box(Modifier.size(38.dp).background(Color.Gray.copy(alpha=.18f),RoundedCornerShape(13.dp)),contentAlignment=Alignment.Center) {
             Text(when(e.kind) { "IN","REFUND" -> "↓"; "TRANSFER" -> "↔"; else -> "↑" },fontSize=20.sp)
@@ -179,7 +179,7 @@ fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else m
         (!it.hidden || kind=="На проверке") && it.date>=since &&
         (range=="Любая сумма" || range=="До 1 000" && it.amount<=100000 || range=="От 1 000" && it.amount>=100000)
     }.sortedByDescending { it.date }
-    LazyColumn(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+    LazyColumn(Modifier.fillMaxSize().padding(16.dp),contentPadding=PaddingValues(bottom=96.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
         item { Heading("Операции") }
         item {
             Row(Modifier.horizontalScroll(rememberScrollState()),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
@@ -204,7 +204,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
     val income=entries.filter { it.kind=="IN" }.sumOf { it.amount }
     val expense=entries.filter { it.kind=="OUT" || it.kind=="HOLD" }.sumOf { it.amount }-entries.filter { it.kind=="REFUND" }.sumOf { it.amount }
     val groups=entries.filter { it.kind=="OUT" || it.kind=="HOLD" }.groupBy { it.category }.mapValues { it.value.sumOf { e -> e.amount } }.toList().sortedByDescending { it.second }
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=96.dp).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Heading("Аналитика")
         PeriodPicker(period,setPeriod)
         CardBox {
@@ -233,7 +233,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
     }
 }
 @Composable fun PlansView(d: FlowData,addBudget: ()->Unit,addRecurring: ()->Unit,editBudget: (Budget)->Unit,toggle: (Recurring)->Unit) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=96.dp).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Heading("Бюджеты и платежи")
         Button(onClick=addBudget) { Text("Установить бюджет") }
         d.budgets.forEach { b ->
@@ -259,7 +259,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
     }
 }
 @Composable fun GoalsView(d: FlowData,add: ()->Unit,contribute: (Goal)->Unit) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=96.dp).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Heading("Цели накоплений")
         Text("Взносы учитываются внутри FLOW и не переводят деньги.",color=Color.Gray)
         Button(onClick=add) { Text("Новая цель") }
@@ -276,7 +276,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
 }
 @Composable fun ProfileView(d: FlowData,access: ()->Unit,export: ()->Unit,light: ()->Unit,compact: ()->Unit,
     reserve: ()->Unit,category: ()->Unit,rule: ()->Unit,privacy: ()->Unit,addBank: ()->Unit,exportExcel: ()->Unit) {
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
+    Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=96.dp).padding(16.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
         Heading("Профиль")
         CardBox { Heading(d.name); Text("${d.age} · ${d.currency}") }
         CardBox {
