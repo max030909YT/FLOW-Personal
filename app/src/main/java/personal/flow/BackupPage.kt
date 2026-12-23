@@ -42,7 +42,7 @@ internal fun readArchive(text:String):FlowData {
                                 fontWeight=androidx.compose.ui.text.font.FontWeight.SemiBold)
                         }
                         key(g.locked,g.panel) {
-                            if(g.panel=="pin") GuardPage(g,store.data)
+                            if(g.panel=="pin") GuardPage(g)
                             else BackupPage(g,store)
                         }
                     }

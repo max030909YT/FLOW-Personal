@@ -380,11 +380,12 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
         pending?.let { action ->
             PinConfirm(guard,"Подтвердите действие",onClose={pending=null}) { pending=null; action() }
         }
-        ChartGlass(d) {
+        CardBox {
             Heading("Безопасность")
             SettingRow("Настройки входа",when { guard.face -> "FlowID"; guard.biometric -> "Биометрия"; guard.active -> "PIN"; else -> "Настроить" }) { guard.panel="pin" }
             HorizontalDivider(color=muted.copy(alpha=.18f))
             SettingRow("Создать копию","") { sensitive { guard.panel="backup" } }
+            HorizontalDivider(color=muted.copy(alpha=.18f))
             SettingRow("Восстановить из копии","") { sensitive { guard.panel="restore" } }
             Text("CSV и Excel сохраняются без шифрования.",color=muted,fontSize=12.sp)
         }
@@ -398,10 +399,7 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
             Heading("Оформление")
             SettingRow("Тема",if(d.light) "Светлая" else "Тёмная",light)
             HorizontalDivider(color=muted.copy(alpha=.18f))
-            Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
-                Text("Компактный обзор",Modifier.weight(1f),fontSize=16.sp)
-                Switch(checked=d.compact,onCheckedChange={ compact() })
-            }
+            SettingSwitch("Компактный обзор",d.compact) { compact() }
             HorizontalDivider(color=muted.copy(alpha=.18f))
             SettingRow("Жидкое стекло",when(d.glass.quality) {
                 GlassQuality.AUTO -> "Авто"; GlassQuality.ECO -> "Экономный";
@@ -436,3 +434,10 @@ fun kindNameLocal(k: String) = mapOf("IN" to "Доход","OUT" to "Расход
 }
 
 
+
+@Composable internal fun SettingSwitch(title:String,checked:Boolean,change:(Boolean)->Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(title,Modifier.weight(1f),fontSize=16.sp,color=textColor)
+        Switch(checked=checked,onCheckedChange=change)
+    }
+}
