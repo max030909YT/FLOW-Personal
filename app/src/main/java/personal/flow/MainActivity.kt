@@ -197,12 +197,33 @@ internal fun flowColors(d:FlowData):ColorScheme {
             }
         }
     }
-    fun addRecurring() {
-        form=Form("Регулярный платёж",listOf(Field("Название"),Field("Сумма",number=true),Field("Следующая дата",today()),
-            Field("Тип","Списание",listOf("Списание","Поступление")))) { v ->
-            val n=positive(v[1]); val date=dateValue(v[2])
-            if(v[0].isBlank() || n==null || date==null) "Проверьте поля" else {
-                change { it.copy(recurring=it.recurring+Recurring(name=v[0],amount=n,next=date,income=v[3]=="Поступление")) }; null
+    fun scheduleForm(old:Recurring?) {
+        val zone=ZoneId.systemDefault()
+        val anchor=old?.anchorDay?.let { LocalDate.ofEpochDay(it).stamp(zone) } ?: old?.next
+        form=Form(if(old==null) "Новый план" else "Изменить план",listOf(
+            Field("Название",old?.name.orEmpty()),
+            Field("Сумма",old?.let { inputMoney(it.amount) }.orEmpty(),number=true),
+            Field("Первая дата",anchor?.let(::dateText) ?: today()),
+            Field("Тип",if(old?.income==true) "Поступление" else "Списание",listOf("Списание","Поступление")),
+            Field("Повтор",old?.cadence?.label ?: Cadence.ONCE.label,Cadence.entries.map { it.label }),
+            Field("До включительно · необязательно",old?.endDay?.let { dateText(LocalDate.ofEpochDay(it).stamp(zone)) }.orEmpty())
+        )) { v ->
+            val n=positive(v[1])
+            val first=dateValue(v[2])
+            val last=dateValue(v[5])
+            val repeat=Cadence.entries.first { it.label==v[4] }
+            when {
+                v[0].isBlank() || n==null -> "Введите название и положительную сумму"
+                first==null || first.localDay(zone).year !in 1900..9999 -> "Укажите первую дату в формате дд.мм.гггг"
+                v[5].isNotBlank() && (last==null || last<first) -> "Проверьте конечную дату"
+                else -> {
+                    val item=Recurring(old?.id ?: uid(),v[0].trim(),n,first,v[3]=="Поступление",
+                        old?.paused ?: false,repeat,first.localDay(zone).toEpochDay(),
+                        if(repeat==Cadence.ONCE) null else last?.localDay(zone)?.toEpochDay(),old?.excluded.orEmpty())
+                    change { x -> x.copy(recurring=if(old==null) x.recurring+item else
+                        x.recurring.map { if(it.id==old.id) item else it }) }
+                    null
+                }
             }
         }
     }
@@ -255,18 +276,18 @@ internal fun flowColors(d:FlowData):ColorScheme {
                                 "Планы" -> PlansView(d,{ s ->
                                     change { x ->
                                         val old=x.recurring.firstOrNull { !it.income && it.name.equals(s.name,true) }
-                                        val items=if(old==null) x.recurring+Recurring(name=s.name,amount=s.amount,next=s.next)
-                                            else x.recurring.map { if(it.id==old.id) it.copy(amount=s.amount,next=s.next) else it }
+                                        val items=if(old==null) x.recurring+Recurring(name=s.name,amount=s.amount,next=s.next,cadence=Cadence.MONTH,anchorDay=s.next.localDay(ZoneId.systemDefault()).toEpochDay())
+                                            else x.recurring.map { if(it.id==old.id) it.copy(amount=s.amount,next=s.next,anchorDay=s.next.localDay(ZoneId.systemDefault()).toEpochDay(),cadence=Cadence.MONTH,endDay=null) else it }
                                         x.copy(recurring=items)
                                     }
-                                },::addBudget,::addRecurring,{
+                                },::addBudget,::scheduleForm,{
                                     val b=it
                                     form=Form("Изменить бюджет",listOf(Field("Лимит",inputMoney(b.limit),number=true),Field("Перенос остатка",if(b.rollFrom.isEmpty()) "Нет" else "Да",listOf("Нет","Да")))) { v ->
                                         val n=positive(v[0]); if(n==null) "Введите сумму" else {
                                             change { x -> x.copy(budgets=x.budgets.map { if(it.id==b.id) it.copy(limit=n,rollFrom=if(v[1]=="Да") java.time.YearMonth.now().toString() else "",carry=if(v[1]=="Да") it.carry.coerceAtMost(Long.MAX_VALUE-n) else 0L) else it }) }; null
                                         }
                                     }
-                                },{ r -> change { x -> x.copy(recurring=x.recurring.map { if(it.id==r.id) it.copy(paused=!it.paused) else it }) } })
+                                },{ r -> change { x -> x.copy(recurring=x.recurring.map { if(it.id==r.id) r else it }) } })
                             }
                         }
                         "Накопления" -> GoalsView(d,::addGoal,{ goal ->

@@ -81,7 +81,7 @@ import java.time.ZoneId
                         modifier=Modifier.fillMaxWidth(),singleLine=true,shape=RoundedCornerShape(16.dp))
                 }
             }
-            Text("Тестовая версия. База не зашифрована, блокировка отсутствует. Используйте вымышленные данные. Автоучёт уведомлений поддерживает RUB.",
+            Text("Данные хранятся на устройстве в зашифрованном виде. PIN можно включить в профиле. Автоучёт уведомлений работает для RUB.",
                 color=muted,fontSize=14.sp)
         }
         error.takeIf { it.isNotBlank() }?.let { Text(it,color=textColor,fontSize=14.sp,fontWeight=FontWeight.Medium) }
@@ -112,7 +112,8 @@ fun chartValues(d: FlowData, since: Long, account: Account? = null): List<Long> 
 }
 fun display(d: FlowData,n: Long) = if(d.hideAmounts) "••••••" else money(n,d.currency)
 @Composable fun Overview(d: FlowData,period: String,setPeriod: (String)->Unit,open: (String)->Unit,profile: ()->Unit) {
-    val upcoming=d.recurring.filter { !it.income && !it.paused && it.next >= startOf("День") && it.next < System.currentTimeMillis()+30L*86400000 }
+    val today=LocalDate.now()
+    val upcoming=remember(d.recurring,today) { d.calendar(today,today.plusDays(29),ZoneId.systemDefault()).filterNot { it.income } }
     val free=total(d)-reserved(d)-d.goals.sumOf { it.saved }-upcoming.sumOf { it.amount }
     val recent=d.entries.filter { !it.hidden }.sortedByDescending { it.date }.take(if(d.compact) 1 else 3)
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(horizontal=20.dp,vertical=8.dp),
@@ -308,9 +309,10 @@ fun kindNameLocal(k: String) = mapOf("ADJUST" to "Сверка","IN" to "Дох�
         }
     }
 }
-@Composable internal fun PlansView(d: FlowData,accept:(Subscription)->Unit,addBudget: ()->Unit,addRecurring: ()->Unit,editBudget: (Budget)->Unit,toggle: (Recurring)->Unit) {
+@Composable internal fun PlansView(d: FlowData,accept:(Subscription)->Unit,addBudget: ()->Unit,schedule: (Recurring?)->Unit,editBudget: (Budget)->Unit,updatePlan: (Recurring)->Unit) {
     Column(Modifier.verticalScroll(rememberScrollState()).padding(bottom=navClearance()).padding(FlowStyle.inset),verticalArrangement=Arrangement.spacedBy(FlowStyle.gap)) {
         val plan = MonthlyPlan(d)
+        ForecastCard(d,plan.today)
         DailyCard(d,plan)
         ChartGlass(d) {
             Heading("Бюджеты")
@@ -333,15 +335,11 @@ fun kindNameLocal(k: String) = mapOf("ADJUST" to "Сверка","IN" to "Дох�
         }
         SubscriptionPanel(d,accept)
         ExpenseCalendar(d,null,plan.today)
-        Heading("Регулярные платежи")
-        Button(onClick=addRecurring) { Text("Добавить платёж") }
-        d.recurring.sortedBy { it.next }.forEach { r ->
-            CardBox {
-                Text(r.name,fontSize=19.sp)
-                Text((if(r.income) "Поступление" else "Списание")+" · "+dateText(r.next))
-                Text(display(d,r.amount))
-                TextButton(onClick={toggle(r)}) { Text(if(r.paused) "Возобновить в плане" else "Пауза в плане") }
-            }
+        Heading("Платежи и поступления")
+        Button(onClick={schedule(null)}) { Text("Добавить в план") }
+        val zone=ZoneId.systemDefault()
+        d.recurring.sortedBy { it.firstDue(plan.today,zone)?.next ?: Long.MAX_VALUE }.forEach { r ->
+            key(r.id) { ScheduleRow(d,r,plan.today,{schedule(r)},updatePlan) }
         }
         Text("Пауза меняет только план в FLOW.",color=muted,fontSize=12.sp)
     }
@@ -359,6 +357,9 @@ fun kindNameLocal(k: String) = mapOf("ADJUST" to "Сверка","IN" to "Дох�
                 Text(display(d,g.saved)+" / "+display(d,g.target))
                 if(!d.hideAmounts) LinearProgressIndicator(progress={ (g.saved.toFloat()/g.target).coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth())
                 if(g.due>0) Text("До "+dateText(g.due),color=muted)
+                monthlyGoal(g,LocalDate.now(),ZoneId.systemDefault())?.let {
+                    Text("Взнос для цели в срок · "+display(d,it)+" в месяц")
+                }
                 Text("Приоритет · "+listOf("Низкий","Средний","Высокий")[g.priority-1])
                 Text("Автовзнос · "+g.percent+"% новых поступлений")
                 if(!d.hideAmounts && g.saved<g.target && g.percent>0) {

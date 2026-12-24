@@ -24,6 +24,12 @@ internal fun readArchive(text:String):FlowData {
             (if(e.kind=="ADJUST") e.confirmed!=null else e.amount>0) &&
             e.originals.size<=2 && e.originals.all { it.account in ids && it.amount>0 }
     })
+    require(d.recurring.distinctBy { it.id }.size==d.recurring.size)
+    require(d.recurring.all { r ->
+        r.amount in 1..100_000_000_000L && r.id.isNotBlank() && r.name.isNotBlank() &&
+            listOfNotNull(r.anchorDay,r.endDay).all { java.time.LocalDate.ofEpochDay(it).year in 1..9999 } &&
+            (r.anchorDay==null || r.endDay==null || r.anchorDay<=r.endDay)
+    })
     require(d.goals.all { it.priority in 1..3 && it.percent in 0..100 && it.target>0 })
     require(d.budgets.all { it.limit>0 && it.carry in 0..Long.MAX_VALUE-it.limit })
     MonthlyPlan(d)

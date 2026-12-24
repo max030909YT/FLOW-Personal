@@ -35,7 +35,8 @@ data class Entry(val id: String = uid(), val account: String, val title: String,
     val confirmed:Long? = null, val originals:List<Entry> = emptyList(), val splitId:String = "", val reported:Long? = null)
 data class Budget(val id: String = uid(), val category: String, val limit: Long, val rollFrom: String = "", val carry: Long = 0)
 data class Goal(val id: String = uid(), val name: String, val target: Long, val saved: Long = 0, val due: Long = 0, val percent:Int=0, val priority:Int=2, val credits:Map<String,Long> = emptyMap())
-data class Recurring(val id: String = uid(), val name: String, val amount: Long, val next: Long, val income: Boolean = false, val paused: Boolean = false)
+data class Recurring(val id: String = uid(), val name: String, val amount: Long, val next: Long, val income: Boolean = false, val paused: Boolean = false,
+    val cadence:Cadence=Cadence.ONCE, val anchorDay:Long?=null, val endDay:Long?=null, val excluded:Set<Long> = emptySet())
 data class FlowData(val name: String = "", val age: Int = 0, val currency: String = "RUB",
     val accounts: List<Account> = emptyList(), val entries: List<Entry> = emptyList(),
     val budgets: List<Budget> = emptyList(), val goals: List<Goal> = emptyList(),
@@ -94,7 +95,9 @@ fun encode(d: FlowData): String = obj(
     "entries" to arr(d.entries) { entryJson(it) },
     "budgets" to arr(d.budgets) { obj("id" to it.id,"category" to it.category,"limit" to it.limit,"rollFrom" to it.rollFrom,"carry" to it.carry) },
     "goals" to arr(d.goals) { obj("id" to it.id,"name" to it.name,"target" to it.target,"saved" to it.saved,"due" to it.due,"percent" to it.percent,"priority" to it.priority,"credits" to JSONObject(it.credits)) },
-    "recurring" to arr(d.recurring) { obj("id" to it.id,"name" to it.name,"amount" to it.amount,"next" to it.next,"income" to it.income,"paused" to it.paused) }
+    "recurring" to arr(d.recurring) { obj("id" to it.id,"name" to it.name,"amount" to it.amount,"next" to it.next,"income" to it.income,"paused" to it.paused,
+        "cadence" to it.cadence.name,"anchorDay" to (it.anchorDay ?: JSONObject.NULL),
+        "endDay" to (it.endDay ?: JSONObject.NULL),"excluded" to JSONArray(it.excluded.toList())) }
 ).toString()
 fun decode(s: String): FlowData {
     val j = JSONObject(s)
@@ -107,7 +110,10 @@ fun decode(s: String): FlowData {
             },
         j.list("budgets") { Budget(it.getString("id"),it.getString("category"),it.getLong("limit"),it.optString("rollFrom"),it.optLong("carry")) },
         j.list("goals") { Goal(it.getString("id"),it.getString("name"),it.getLong("target"),it.optLong("saved"),it.optLong("due"),it.optInt("percent"),it.optInt("priority",2),it.optJSONObject("credits")?.let { c -> c.keys().asSequence().associateWith { key -> c.getLong(key) } }.orEmpty()) },
-        j.list("recurring") { Recurring(it.getString("id"),it.getString("name"),it.getLong("amount"),it.getLong("next"),it.optBoolean("income"),it.optBoolean("paused")) },
+        j.list("recurring") { Recurring(it.getString("id"),it.getString("name"),it.getLong("amount"),it.getLong("next"),it.optBoolean("income"),it.optBoolean("paused"),
+            Cadence.valueOf(it.optString("cadence","ONCE")),if(it.isNull("anchorDay")) null else it.getLong("anchorDay"),
+            if(it.isNull("endDay")) null else it.getLong("endDay"),
+            it.optJSONArray("excluded")?.let { a -> (0 until a.length()).map { i -> a.getLong(i) }.toSet() }.orEmpty()) },
         j.optLong("reserve"),j.optBoolean("percent"),
         if(cats == null) defaults else (0 until cats.length()).map { cats.getString(it) },
         j.optBoolean("light"),j.optBoolean("compact"),j.optBoolean("hide"),j.optString("main"),

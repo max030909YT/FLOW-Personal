@@ -16,8 +16,12 @@ import java.util.Locale
 
 @Composable internal fun ExpenseCalendar(d: FlowData, stats: Spending?, today: LocalDate) {
     var selected by remember(today) { mutableStateOf(today) }
-    val payments = d.recurring.filterNot { it.paused }.groupBy { Instant.ofEpochMilli(it.next).atZone(ZoneId.systemDefault()).toLocalDate() }
     val month = YearMonth.from(selected)
+    val zone=ZoneId.systemDefault()
+    val payments=remember(d.recurring,month,zone,stats==null) {
+        if(stats==null) d.calendar(month.atDay(1),month.atEndOfMonth(),zone).groupBy { it.next.localDay(zone) }
+        else emptyMap()
+    }
     val amounts = (1..month.lengthOfMonth()).map { day ->
         if(stats==null) payments[month.atDay(day)].orEmpty().sumOf { it.amount } else stats.daily[month.atDay(day)].orEmpty().sumOf { it.amount }
     }
@@ -34,7 +38,7 @@ import java.util.Locale
             Row(Modifier.fillMaxWidth().height(76.dp),verticalAlignment=Alignment.Bottom) {
                 amounts.forEachIndexed { index, amount ->
                     val date = month.atDay(index+1)
-                    Box(Modifier.weight(1f).fillMaxHeight().clickable(enabled=stats==null || date<=today) { selected=date },
+                    Box(Modifier.weight(1f).fillMaxHeight().clickable(enabled=date<=today) { selected=date },
                         contentAlignment=Alignment.BottomCenter) {
                         if (amount>0) Box(Modifier.fillMaxWidth(.65f).height((72f*amount/maximum).coerceAtLeast(2f).dp)
                             .clip(CircleShape).background(if(date==selected) textColor else muted.copy(alpha=.55f)))

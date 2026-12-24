@@ -40,8 +40,7 @@ internal fun widgetText(tile:Tile,d:FlowData,show:Boolean,now:ZonedDateTime):Wid
         }
         Tile.PAYMENT -> {
             val today=now.toLocalDate()
-            val start=today.atStartOfDay(now.zone).toInstant().toEpochMilli()
-            val next=d.recurring.filter { !it.paused && !it.income && it.next>=start }.minByOrNull { it.next }
+            val next=d.recurring.asSequence().filterNot { it.income }.mapNotNull { it.firstDue(today,now.zone) }.minByOrNull { it.next }
                 ?: return WidgetText("—","Нет платежей")
             val day=Instant.ofEpochMilli(next.next).atZone(now.zone).toLocalDate()
             val date=when(day) {

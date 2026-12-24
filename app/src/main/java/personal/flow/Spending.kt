@@ -18,11 +18,9 @@ internal class Spending(data: FlowData, now: ZonedDateTime) {
     private val average = recent.sumOf { it.amount }.toDouble() / days.coerceAtLeast(1)
     fun estimate(horizon: Int) = (average * horizon).roundToLong()
 
-    private val upcoming = data.recurring.filter { !it.paused && !it.income }
-    fun scheduled(horizon: Int) = upcoming.filter {
-        it.next >= today.atStartOfDay(zone).toInstant().toEpochMilli() &&
-            it.next < today.plusDays(horizon.toLong()).atStartOfDay(zone).toInstant().toEpochMilli()
-    }.sumOf { it.amount }
+    private val scheduledItems=data.recurring
+    fun scheduled(horizon:Int) = scheduledItems.asSequence().filterNot { it.income }
+        .flatMap { it.occurrences(today,today.plusDays(horizon.toLong()-1),zone) }.sumOf { it.amount }
 
     fun unusual(period: List<Entry>): List<Pair<Entry,Long>> {
         val ids = period.mapTo(hashSetOf()) { it.id }

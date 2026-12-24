@@ -35,10 +35,7 @@ internal class MonthlyPlan(data: FlowData, now: ZonedDateTime = ZonedDateTime.no
     }
     val days = month.lengthOfMonth()-today.dayOfMonth+1
     val reserve = reserved(current)
-    val due = data.recurring.filter { !it.paused && !it.income &&
-        it.next >= today.atStartOfDay(zone).toInstant().toEpochMilli() &&
-        it.next < month.plusMonths(1).atDay(1).atStartOfDay(zone).toInstant().toEpochMilli()
-    }.sumOf { it.amount }
+    val due = data.calendar(today,month.atEndOfMonth(),zone).filterNot { it.income }.sumOf { it.amount }
     private val general = limits.firstOrNull { it.budget.category=="Общий" }
     val available = minOf(total(current)-reserve-current.goals.sumOf { it.saved },general?.let { it.cap-it.spent } ?: Long.MAX_VALUE)
     val daily = (available.coerceAtLeast(0)-due).coerceAtLeast(0)/days

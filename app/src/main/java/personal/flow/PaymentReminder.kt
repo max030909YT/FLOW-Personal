@@ -31,8 +31,12 @@ class PaymentReminder: BroadcastReceiver() {
             manager.createNotificationChannel(NotificationChannel(channel,"Предстоящие списания",NotificationManager.IMPORTANCE_DEFAULT))
             val now=System.currentTimeMillis()
             var earliest=Long.MAX_VALUE
-            for(r in d.recurring) {
-                if(r.paused || r.income || r.next<=now || prefs.getLong(r.id,0L)==r.next) continue
+            val zone=ZoneId.systemDefault()
+            val today=now.localDay(zone)
+            for(item in d.recurring) {
+                if(item.paused || item.income) continue
+                val sent=prefs.getLong(item.id,Long.MIN_VALUE)
+                val r=item.occurrences(today.plusDays(1),LocalDate.MAX,zone).firstOrNull { it.next!=sent } ?: continue
                 val at=remindAt(r,ZoneId.systemDefault())
                 if(at>now) { earliest=minOf(earliest,at); continue }
                 val text=if(d.hideAmounts) "Запланировано списание" else r.name+" · "+display(d,r.amount)
@@ -41,6 +45,9 @@ class PaymentReminder: BroadcastReceiver() {
                     .setContentIntent(PendingIntent.getActivity(c,0,Intent(c,MainActivity::class.java),PendingIntent.FLAG_IMMUTABLE))
                     .setAutoCancel(true).build())
                 prefs.edit().putLong(r.id,r.next).apply()
+                item.firstDue(r.next.localDay(zone).plusDays(1),zone)?.let { next ->
+                    earliest=minOf(earliest,remindAt(next,zone))
+                }
             }
             if(earliest<Long.MAX_VALUE) alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP,earliest,pending)
         }
